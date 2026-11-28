@@ -1,9 +1,11 @@
 package com.macjim.saleskiosk.ui.dsr;
 
+import com.macjim.saleskiosk.core.Limits;
+
 import java.util.List;
 import java.util.Locale;
 
-/** What the daily sales list shows. The sheets that change a promo come later. */
+/** What the daily sales list shows. Close, day off, and recon come later. */
 public final class DsrRules {
 
     public enum Border {
@@ -115,8 +117,7 @@ public final class DsrRules {
     }
 
     public static boolean tooMany(int activePromos, int maxPromos) {
-        int cap = maxPromos <= 0 ? 8 : maxPromos;
-        return activePromos > cap;
+        return activePromos > Limits.promos(maxPromos);
     }
 
     public static String promoCounts(List<String> statuses) {

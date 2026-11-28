@@ -30,16 +30,22 @@ import com.macjim.saleskiosk.core.BusinessDates;
 import com.macjim.saleskiosk.core.Money;
 import com.macjim.saleskiosk.core.Result;
 import com.macjim.saleskiosk.data.db.AppDatabase;
+import com.macjim.saleskiosk.data.db.SettingKeys;
 import com.macjim.saleskiosk.data.db.entity.BusinessDayEntity;
+import com.macjim.saleskiosk.data.db.entity.SaleLineEntity;
+import com.macjim.saleskiosk.data.db.entity.SettingEntity;
 import com.macjim.saleskiosk.ui.common.BadgeView;
+import com.macjim.saleskiosk.ui.pin.MasterPinSheet;
+import com.macjim.saleskiosk.ui.settings.PromoEditSheet;
 
 import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Daily sales list. Add item, close, day off, add promo, and recon do not save yet.
+ * Daily sales list. Add promo, add item, and edit save. Close, day off, and recon do not.
  */
-public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSheet.Host {
+public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSheet.Host,
+        MasterPinSheet.Host {
 
     private DsrViewModel model;
     private DsrSnapshot snapshot = DsrSnapshot.failed();
@@ -102,7 +108,11 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
         view.findViewById(R.id.dsr_close).setOnClickListener(v -> home());
         refresh.setOnClickListener(v -> refresh());
         cashier.setOnClickListener(v -> showCashiers());
-        addPromo.setOnClickListener(v -> snack(R.string.later_add_promo));
+        addPromo.setOnClickListener(v -> {
+            if (getChildFragmentManager().findFragmentByTag("master-pin") == null) {
+                new MasterPinSheet().show(getChildFragmentManager(), "master-pin");
+            }
+        });
 
         TabLayout tabs = view.findViewById(R.id.dsr_tabs);
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
@@ -159,6 +169,14 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
     @Override
     public List<DsrSnapshot.DateChoice> dateChoices() {
         return snapshot.dates;
+    }
+
+    @Override
+    public void onMasterAccepted() {
+        if (getChildFragmentManager().findFragmentByTag("promo-edit") != null) {
+            return;
+        }
+        PromoEditSheet.create(activityDate().toString()).show(getChildFragmentManager(), "promo-edit");
     }
 
     @Override
@@ -226,9 +244,14 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
             public void addItem(DsrSnapshot.PromoCard card) {
                 if ("CLOSED".equals(card.status) || "AWAIT_RECON".equals(card.status)) {
                     snack(R.string.reopen_to_add);
-                } else {
-                    snack(R.string.later_add_item);
+                    return;
                 }
+                if (!card.actions.addItem || getChildFragmentManager().findFragmentByTag("add-item") != null) {
+                    return;
+                }
+                arm(card.promoCode);
+                AddItemSheet.create(activityDate().toString(), card.promoCode)
+                        .show(getChildFragmentManager(), "add-item");
             }
 
             @Override
@@ -244,6 +267,18 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
             @Override
             public void reopen(DsrSnapshot.PromoCard card) {
                 snack(R.string.later_status);
+            }
+
+            @Override
+            public void line(DsrSnapshot.PromoCard card, SaleLineEntity line) {
+                if ("CLOSED".equals(card.status) || "AWAIT_RECON".equals(card.status)) {
+                    snack(R.string.reopen_to_edit);
+                    return;
+                }
+                if (getChildFragmentManager().findFragmentByTag("edit-line") != null) {
+                    return;
+                }
+                LineEditSheet.create(line.lineId).show(getChildFragmentManager(), "edit-line");
             }
         });
     }
@@ -340,6 +375,25 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
                 requireContext().getSystemService(Context.CONNECTIVITY_SERVICE);
         Network network = connectivity == null ? null : connectivity.getActiveNetwork();
         return network != null;
+    }
+
+    /** Shown after a line is saved, updated, or deleted. */
+    public void onLinesChanged(String message) {
+        if (getView() != null && message != null && !message.isEmpty()) {
+            Snackbar.make(getView(), message, Snackbar.LENGTH_LONG).show();
+        }
+        reload();
+    }
+
+    private void arm(String promoCode) {
+        ServiceLocator locator = ServiceLocator.get();
+        locator.executors().diskIO().execute(() -> {
+            try {
+                locator.database().settingDao().put(new SettingEntity(SettingKeys.ARMED_PROMO, promoCode));
+            } catch (RuntimeException ignored) {
+                // The sheet still opens. A later scan will ask for a promo if this write failed.
+            }
+        });
     }
 
     private void snack(int message) {

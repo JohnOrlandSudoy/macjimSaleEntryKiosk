@@ -26,6 +26,8 @@ final class PromoCardViewHolder extends RecyclerView.ViewHolder {
         void dayOff(DsrSnapshot.PromoCard card);
 
         void reopen(DsrSnapshot.PromoCard card);
+
+        void line(DsrSnapshot.PromoCard card, SaleLineEntity line);
     }
 
     private final View strip;
@@ -75,7 +77,7 @@ final class PromoCardViewHolder extends RecyclerView.ViewHolder {
             lock.setColorFilter(itemView.getContext().getColor(R.color.pending_text));
         }
         strip.setBackgroundColor(itemView.getContext().getColor(stripColor(card.actions.border)));
-        bindLines(card);
+        bindLines(card, clicks);
         addItem.setVisibility(!promoTab && card.actions.addItem ? View.VISIBLE : View.GONE);
         close.setVisibility(card.actions.close ? View.VISIBLE : View.GONE);
         dayOff.setVisibility(card.actions.dayOff ? View.VISIBLE : View.GONE);
@@ -86,7 +88,7 @@ final class PromoCardViewHolder extends RecyclerView.ViewHolder {
         reopen.setOnClickListener(v -> clicks.reopen(card));
     }
 
-    private void bindLines(DsrSnapshot.PromoCard card) {
+    private void bindLines(DsrSnapshot.PromoCard card, Clicks clicks) {
         lines.removeAllViews();
         LayoutInflater inflater = LayoutInflater.from(lines.getContext());
         if (card.lines == null || card.lines.isEmpty()) {
@@ -106,6 +108,7 @@ final class PromoCardViewHolder extends RecyclerView.ViewHolder {
                     line.qty,
                     disc,
                     Money.toDisplay(line.lineTotalCents)));
+            row.setOnClickListener(v -> clicks.line(card, line));
             lines.addView(row);
         }
     }

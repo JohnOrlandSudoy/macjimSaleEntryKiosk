@@ -13,6 +13,7 @@ import com.macjim.saleskiosk.data.db.entity.SettingEntity;
 import java.io.IOException;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -67,6 +68,26 @@ public final class ItemRepository {
             return Result.fail("offline");
         } catch (RuntimeException e) {
             return Result.fail("storage");
+        }
+    }
+
+    /** Online barcode lookup. A miss is {@code not_found} and does not change the local list. */
+    public Result<ItemEntity> lookup(String barcode) {
+        try {
+            Response<ItemDto> response = api.lookup(barcode).execute();
+            if (response.code() == 404) {
+                return Result.fail("not_found");
+            }
+            if (!response.isSuccessful() || response.body() == null) {
+                return Result.fail("http");
+            }
+            ItemEntity row = toEntity(response.body());
+            database.itemDao().upsertAll(Collections.singletonList(row));
+            return Result.ok(row);
+        } catch (IOException e) {
+            return Result.fail("offline");
+        } catch (RuntimeException e) {
+            return Result.fail("http");
         }
     }
 

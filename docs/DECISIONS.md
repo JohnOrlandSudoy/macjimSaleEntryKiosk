@@ -57,4 +57,14 @@ Choices made where the build spec did not name a type or a file.
 - The business date returns to today on every unlock. Going Home and back keeps the date the user picked.
 - Offline date chips say NO DATA. The peso and qty on those rows still come from this phone.
 - The store sheet lists the configured store only. Choosing a different code is refused.
-- Add item, close, reopen, day off, add promo, and the Recon tab are visible but do not save. Those sheets are later steps.
+- Close, reopen, day off, and the Recon tab are visible but do not save. Those sheets are later steps.
+
+## Step 7
+
+- Add item and line edit save on this phone. Close, reopen, and day off still do not.
+- + Add Promo asks for the master PIN, then pins an empty OPEN card for an active promo that is not already on that date. The mock flavor can also create a local-only promo. The live flavor cannot.
+- A typed line that was not picked from the item list is saved as unknown, with the stock number as the item name. A suggestion fills stock, brand, category, and both prices only when tapped.
+- Manual qty is 1–99 on the in-app pad. Unit price is entered in centavos on that same pad. Discount is 0, 10, or 20 from config.
+- The 64th line on a promo-day is allowed. The next line, and the 41st open promo that does not already have a line, are refused. Dates outside today and the previous 7 days are view-only.
+- PENDING and SENT lines open view-only. CLOSED and AWAIT RECON stay closed until Reopen, which is a later step.
+- Tapping + Add item arms that promo for a later scan. The scanner itself is not read yet.

@@ -31,6 +31,10 @@ public class PromoListAdapter extends RecyclerView.Adapter<PromoCardViewHolder> 
         @Override
         public void reopen(DsrSnapshot.PromoCard card) {
         }
+
+        @Override
+        public void line(DsrSnapshot.PromoCard card, com.macjim.saleskiosk.data.db.entity.SaleLineEntity line) {
+        }
     };
 
     public void submit(List<DsrSnapshot.PromoCard> cards, boolean promoTab, PromoCardViewHolder.Clicks clicks) {

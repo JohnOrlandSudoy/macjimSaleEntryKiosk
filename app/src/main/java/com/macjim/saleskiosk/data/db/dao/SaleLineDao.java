@@ -45,6 +45,18 @@ public abstract class SaleLineDao {
     @Query("SELECT * FROM sale_line WHERE line_id = :lineId")
     protected abstract SaleLineEntity find(String lineId);
 
+    public SaleLineEntity getById(String lineId) {
+        return find(lineId);
+    }
+
+    /** Assigns the next seq and inserts. Refuses a PENDING or SENT promo-day. */
+    @Transaction
+    public void insertNew(SaleLineEntity line) {
+        ensureWritable(line.businessDate, line.promoCode);
+        line.seq = nextSeq(line.businessDate, line.promoCode);
+        insertRaw(line);
+    }
+
     @Query("SELECT status, locked FROM promo_day WHERE business_date = :date AND promo_code = :code LIMIT 1")
     protected abstract LockRow lockRow(String date, String code);
 
