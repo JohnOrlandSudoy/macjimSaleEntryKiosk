@@ -93,15 +93,16 @@ public final class DsrSnapshot {
             }
         }
         List<PromoCard> cards = new ArrayList<>();
-        long net = 0;
-        long qty = 0;
+        List<DsrRules.ShownMoney> amounts = shownAmounts(dayRows);
+        DsrRules.ShownMoney dayMoney = DsrRules.dayTotal(amounts);
+        int amountIndex = 0;
         if (dayRows != null) {
             for (PromoDayWithTotals row : dayRows) {
                 if (row.day == null) {
                     continue;
                 }
-                boolean pinned = row.day.pinned;
-                if (!DsrRules.shown(pinned, row.day.dayOff, row.lineCount, row.day.status)) {
+                DsrRules.ShownMoney money = amounts.get(amountIndex++);
+                if (!money.shown) {
                     continue;
                 }
                 PromoEntity promo = byCode.get(row.day.promoCode);
@@ -111,10 +112,6 @@ public final class DsrSnapshot {
                 } else {
                     cardLines.sort((left, right) -> Integer.compare(left.seq, right.seq));
                 }
-                long cardNet = DsrRules.shownCents(row.lineCount, row.netCents, row.day.serverTotalCents);
-                long cardQty = DsrRules.shownQty(row.lineCount, row.qty, row.day.serverQty);
-                net += cardNet;
-                qty += cardQty;
                 cards.add(new PromoCard(
                         row.day.promoCode,
                         promo == null ? row.day.promoCode : promo.displayName,
@@ -123,8 +120,8 @@ public final class DsrSnapshot {
                         row.day.status,
                         row.day.dayOff,
                         row.lineCount,
-                        cardNet,
-                        cardQty,
+                        money.cents,
+                        money.qty,
                         cardLines,
                         DsrRules.actions(row.day.status, row.lineCount)));
             }
@@ -159,8 +156,8 @@ public final class DsrSnapshot {
                 store == null ? "" : store.storeName,
                 BusinessDates.headerLabel(date),
                 BadgeKind.day(status, online),
-                net,
-                qty,
+                dayMoney.cents,
+                dayMoney.qty,
                 cashierId,
                 cashierName,
                 cashierChoices,
@@ -196,15 +193,37 @@ public final class DsrSnapshot {
         List<DateChoice> choices = new ArrayList<>();
         for (BusinessDates.SelectableDate day : days) {
             String iso = day.date.toString();
+            DsrRules.ShownMoney money = DsrRules.dayTotal(shownAmounts(db.promoDayDao().listDay(iso)));
             choices.add(new DateChoice(
                     day.date,
                     day.label,
                     BadgeKind.day(statusByDate.get(iso), online),
-                    db.saleLineDao().sumForDate(iso),
-                    db.saleLineDao().qtyForDate(iso),
+                    money.cents,
+                    money.qty,
                     DsrRules.promoCounts(promoStatus.get(iso))));
         }
         return choices;
+    }
+
+    /** Card amounts for one date. The day header and Pick Date both sum this list. */
+    static List<DsrRules.ShownMoney> shownAmounts(List<PromoDayWithTotals> rows) {
+        List<DsrRules.ShownMoney> amounts = new ArrayList<>();
+        if (rows == null) {
+            return amounts;
+        }
+        for (PromoDayWithTotals row : rows) {
+            if (row.day == null) {
+                continue;
+            }
+            amounts.add(cardMoney(row));
+        }
+        return amounts;
+    }
+
+    private static DsrRules.ShownMoney cardMoney(PromoDayWithTotals row) {
+        return DsrRules.shownMoney(
+                row.day.pinned, row.day.dayOff, row.lineCount, row.day.status,
+                row.netCents, row.day.serverTotalCents, row.qty, row.day.serverQty);
     }
 
     public static final class PromoCard {

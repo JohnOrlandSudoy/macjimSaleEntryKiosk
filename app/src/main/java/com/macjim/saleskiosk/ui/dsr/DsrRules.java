@@ -73,6 +73,47 @@ public final class DsrRules {
         return serverQty == null ? 0L : serverQty;
     }
 
+    /**
+     * Amount on one promo card. Hidden cards contribute nothing. A card with no local lines
+     * uses the SENT/locked total saved by the pull. The day header and Pick Date add these up.
+     */
+    public static ShownMoney shownMoney(boolean pinned, boolean dayOff, int lineCount, String status,
+                                        long lineCents, Long serverCents, long lineQty, Integer serverQty) {
+        if (!shown(pinned, dayOff, lineCount, status)) {
+            return new ShownMoney(false, 0L, 0L);
+        }
+        return new ShownMoney(true,
+                shownCents(lineCount, lineCents, serverCents),
+                shownQty(lineCount, lineQty, serverQty));
+    }
+
+    /** Sum of the cards on one day. Pick Date and the day header both use this. */
+    public static ShownMoney dayTotal(List<ShownMoney> cards) {
+        long cents = 0L;
+        long qty = 0L;
+        if (cards != null) {
+            for (ShownMoney card : cards) {
+                if (card != null && card.shown) {
+                    cents += card.cents;
+                    qty += card.qty;
+                }
+            }
+        }
+        return new ShownMoney(true, cents, qty);
+    }
+
+    public static final class ShownMoney {
+        public final boolean shown;
+        public final long cents;
+        public final long qty;
+
+        public ShownMoney(boolean shown, long cents, long qty) {
+            this.shown = shown;
+            this.cents = cents;
+            this.qty = qty;
+        }
+    }
+
     public static boolean tooMany(int activePromos, int maxPromos) {
         int cap = maxPromos <= 0 ? 8 : maxPromos;
         return activePromos > cap;

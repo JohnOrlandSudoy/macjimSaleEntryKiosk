@@ -6,16 +6,20 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.macjim.saleskiosk.core.BusinessDates;
+import com.macjim.saleskiosk.data.db.PromoDayWithTotals;
+import com.macjim.saleskiosk.data.db.entity.PromoDayEntity;
 import com.macjim.saleskiosk.ui.common.BadgeKind;
 import com.macjim.saleskiosk.ui.common.Initials;
 import com.macjim.saleskiosk.ui.dsr.DsrRules.Actions;
 import com.macjim.saleskiosk.ui.dsr.DsrRules.Border;
+import com.macjim.saleskiosk.ui.dsr.DsrRules.ShownMoney;
 
 import org.junit.Test;
 
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 public class DsrRulesTest {
 
@@ -72,6 +76,23 @@ public class DsrRulesTest {
     }
 
     @Test
+    public void pickDateAndDayHeaderUseTheSentPullTotal() {
+        PromoDayWithTotals sent = promoRow("P-014", "SENT", 0, 0L, 994810L, 0L, 2);
+        PromoDayWithTotals hidden = promoRow("P-021", "OPEN", 0, 0L, null, 0L, null);
+        PromoDayWithTotals local = promoRow("P-018", "OPEN", 1, 100L, 994810L, 1L, 2);
+        List<ShownMoney> amounts = DsrSnapshot.shownAmounts(Arrays.asList(sent, hidden, local));
+        ShownMoney day = DsrRules.dayTotal(amounts);
+        assertTrue(amounts.get(0).shown);
+        assertEquals(994810L, amounts.get(0).cents);
+        assertEquals(2L, amounts.get(0).qty);
+        assertFalse(amounts.get(1).shown);
+        assertEquals(100L, amounts.get(2).cents);
+        assertEquals(1L, amounts.get(2).qty);
+        assertEquals(994910L, day.cents);
+        assertEquals(3L, day.qty);
+    }
+
+    @Test
     public void countsAndStoreRules() {
         assertEquals("1 OPEN · 3 SENT", DsrRules.promoCounts(Arrays.asList("SENT", "OPEN", "SENT", "SENT")));
         assertEquals("", DsrRules.promoCounts(Collections.emptyList()));
@@ -81,5 +102,20 @@ public class DsrRulesTest {
         assertEquals("This device is registered to SJDM", DsrRules.wrongStore("SJDM", "OTHER"));
         assertTrue(DsrRules.tooMany(9, 8));
         assertFalse(DsrRules.tooMany(6, 8));
+    }
+
+    private static PromoDayWithTotals promoRow(String code, String status, int lineCount,
+                                               long lineCents, Long serverCents, long lineQty,
+                                               Integer serverQty) {
+        PromoDayWithTotals row = new PromoDayWithTotals();
+        row.day = new PromoDayEntity();
+        row.day.promoCode = code;
+        row.day.status = status;
+        row.day.serverTotalCents = serverCents;
+        row.day.serverQty = serverQty;
+        row.lineCount = lineCount;
+        row.netCents = lineCents;
+        row.qty = lineQty;
+        return row;
     }
 }

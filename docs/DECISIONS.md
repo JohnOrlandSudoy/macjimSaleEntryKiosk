@@ -53,7 +53,7 @@ Choices made where the build spec did not name a type or a file.
 ## Step 6
 
 - A promo card is shown when it is pinned, marked DAY OFF, has a line, or is already CLOSED, AWAIT_RECON, PENDING, or SENT. An empty OPEN row stays off the list.
-- A card with no local lines shows the server total and qty. The day total is the sum of the cards on screen.
+- A card with no local lines shows the server total and qty from the pull. Pick Date and the day header are the sum of those same card amounts.
 - The business date returns to today on every unlock. Going Home and back keeps the date the user picked.
 - Offline date chips say NO DATA. The peso and qty on those rows still come from this phone.
 - The store sheet lists the configured store only. Choosing a different code is refused.
