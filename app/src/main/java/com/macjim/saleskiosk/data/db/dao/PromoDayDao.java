@@ -31,6 +31,24 @@ public abstract class PromoDayDao {
             + "GROUP BY promo_day.business_date, promo_day.promo_code")
     public abstract LiveData<List<PromoDayWithTotals>> observeDay(String date);
 
+    @Query("SELECT promo_day.business_date, promo_day.promo_code, promo_day.status, promo_day.closed, "
+            + "promo_day.closed_at, promo_day.day_off, promo_day.manual_total_c, promo_day.recon_cash_c, "
+            + "promo_day.recon_card_c, promo_day.recon_saved_at, promo_day.locked, promo_day.batch_id, "
+            + "promo_day.outbox_id, promo_day.sent_at, promo_day.server_total_c, promo_day.server_qty, "
+            + "promo_day.pinned, promo_day.updated_at, "
+            + "COALESCE(SUM(sale_line.line_total_c), 0) AS net_c, "
+            + "COALESCE(SUM(sale_line.qty), 0) AS qty_sum, "
+            + "COUNT(sale_line.line_id) AS line_count "
+            + "FROM promo_day LEFT JOIN sale_line "
+            + "ON sale_line.business_date = promo_day.business_date "
+            + "AND sale_line.promo_code = promo_day.promo_code "
+            + "WHERE promo_day.business_date = :date "
+            + "GROUP BY promo_day.business_date, promo_day.promo_code")
+    public abstract List<PromoDayWithTotals> listDay(String date);
+
+    @Query("SELECT * FROM promo_day WHERE business_date >= :fromDate AND business_date <= :toDate")
+    public abstract List<PromoDayEntity> between(String fromDate, String toDate);
+
     @Query("SELECT * FROM promo_day WHERE business_date = :date AND promo_code = :code")
     public abstract PromoDayEntity get(String date, String code);
 

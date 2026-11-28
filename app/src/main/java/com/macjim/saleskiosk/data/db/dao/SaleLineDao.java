@@ -89,6 +89,9 @@ public abstract class SaleLineDao {
     @Query("SELECT COALESCE(SUM(line_total_c), 0) FROM sale_line WHERE business_date = :date")
     public abstract long sumForDate(String date);
 
+    @Query("SELECT COALESCE(SUM(qty), 0) FROM sale_line WHERE business_date = :date")
+    public abstract long qtyForDate(String date);
+
     @Query("SELECT COALESCE(SUM(sale_line.qty), 0) AS qty, "
             + "COALESCE(SUM(sale_line.line_total_c), 0) AS net_c, "
             + "0 AS cash_c, 0 AS card_c "

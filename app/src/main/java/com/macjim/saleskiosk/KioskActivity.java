@@ -12,11 +12,15 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.Fragment;
 
 import com.google.android.material.snackbar.Snackbar;
+import com.macjim.saleskiosk.core.BusinessDates;
 import com.macjim.saleskiosk.data.db.AppDatabase;
 import com.macjim.saleskiosk.data.db.SettingKeys;
 import com.macjim.saleskiosk.kiosk.IdleController;
+import com.macjim.saleskiosk.ui.dsr.DsrFragment;
 import com.macjim.saleskiosk.ui.home.HomeFragment;
 import com.macjim.saleskiosk.ui.lock.LockFragment;
+
+import java.time.LocalDate;
 
 /**
  * Single activity. Starts locked. Back never finishes the activity.
@@ -28,6 +32,7 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
     private boolean unsavedEntry;
     private boolean pendingDiscardNotice;
     private IdleController idle;
+    private LocalDate salesDate;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -93,6 +98,7 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
             return;
         }
         unlocked = true;
+        salesDate = null;
         showHome();
         if (pendingDiscardNotice) {
             pendingDiscardNotice = false;
@@ -103,7 +109,31 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
 
     public void lock() {
         unlocked = false;
+        salesDate = null;
         showLock();
+    }
+
+    /** Null until the user picks a day. Unlock and lock both return to today. */
+    public LocalDate salesDate() {
+        if (salesDate == null) {
+            return BusinessDates.todayManila(ServiceLocator.get().clock());
+        }
+        return salesDate;
+    }
+
+    public void setSalesDate(LocalDate date) {
+        salesDate = date;
+    }
+
+    public void showDsr() {
+        if (!unlocked) {
+            showLock();
+            return;
+        }
+        getSupportFragmentManager()
+                .beginTransaction()
+                .replace(R.id.content, new DsrFragment())
+                .commit();
     }
 
     @Override
@@ -182,7 +212,7 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
                 .commit();
     }
 
-    private void showHome() {
+    public void showHome() {
         getSupportFragmentManager()
                 .beginTransaction()
                 .replace(R.id.content, new HomeFragment())

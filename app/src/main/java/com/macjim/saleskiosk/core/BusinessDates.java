@@ -16,6 +16,8 @@ public final class BusinessDates {
 
     private static final DateTimeFormatter LABEL =
             DateTimeFormatter.ofPattern("EEE \u00B7 MMM d, yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter HEADER =
+            DateTimeFormatter.ofPattern("EEE, MMM d yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter ISO_OFFSET =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX");
 
@@ -35,6 +37,11 @@ public final class BusinessDates {
             dates.add(new SelectableDate(date, date.format(LABEL)));
         }
         return dates;
+    }
+
+    /** Daily Sales header. Example {@code Wed, Nov 25 2026}. */
+    public static String headerLabel(LocalDate date) {
+        return date.format(HEADER);
     }
 
     /** ISO week, Monday start. Example {@code 2026-W53}. */

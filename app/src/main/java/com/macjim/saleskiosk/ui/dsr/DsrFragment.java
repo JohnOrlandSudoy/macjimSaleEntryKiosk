@@ -1,0 +1,361 @@
+package com.macjim.saleskiosk.ui.dsr;
+
+import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.os.Bundle;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.view.LayoutInflater;
+import android.view.MenuItem;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.PopupMenu;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.fragment.app.Fragment;
+import androidx.lifecycle.ViewModelProvider;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.google.android.material.snackbar.Snackbar;
+import com.google.android.material.tabs.TabLayout;
+import com.macjim.saleskiosk.KioskActivity;
+import com.macjim.saleskiosk.R;
+import com.macjim.saleskiosk.ServiceLocator;
+import com.macjim.saleskiosk.core.BusinessDates;
+import com.macjim.saleskiosk.core.Money;
+import com.macjim.saleskiosk.core.Result;
+import com.macjim.saleskiosk.data.db.AppDatabase;
+import com.macjim.saleskiosk.data.db.entity.BusinessDayEntity;
+import com.macjim.saleskiosk.ui.common.BadgeView;
+
+import java.time.LocalDate;
+import java.util.List;
+
+/**
+ * Daily sales list. Add item, close, day off, add promo, and recon do not save yet.
+ */
+public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSheet.Host {
+
+    private DsrViewModel model;
+    private DsrSnapshot snapshot = DsrSnapshot.failed();
+    private PromoListAdapter adapter;
+    private int loadGen;
+    private TextView storeChip;
+    private TextView offline;
+    private TextView storeCode;
+    private TextView storeName;
+    private TextView dateLabel;
+    private BadgeView dayStatus;
+    private TextView dayMoney;
+    private TextView dayQty;
+    private TextView cashier;
+    private TextView notice;
+    private TextView empty;
+    private TextView reconNote;
+    private View addPromo;
+    private RecyclerView list;
+    private View refresh;
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+                             @Nullable Bundle savedInstanceState) {
+        return inflater.inflate(R.layout.fragment_dsr, container, false);
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        model = new ViewModelProvider(this).get(DsrViewModel.class);
+        storeChip = view.findViewById(R.id.store_chip);
+        offline = view.findViewById(R.id.offline_label);
+        storeCode = view.findViewById(R.id.dsr_store_code);
+        storeName = view.findViewById(R.id.dsr_store_name);
+        dateLabel = view.findViewById(R.id.dsr_date);
+        dayStatus = view.findViewById(R.id.dsr_day_status);
+        dayMoney = view.findViewById(R.id.dsr_money);
+        dayQty = view.findViewById(R.id.dsr_qty);
+        cashier = view.findViewById(R.id.dsr_cashier);
+        notice = view.findViewById(R.id.dsr_notice);
+        empty = view.findViewById(R.id.dsr_empty);
+        reconNote = view.findViewById(R.id.dsr_recon_note);
+        addPromo = view.findViewById(R.id.dsr_add_promo);
+        list = view.findViewById(R.id.dsr_list);
+        refresh = view.findViewById(R.id.dsr_refresh);
+        TextView helper = view.findViewById(R.id.dsr_helper);
+        helper.setText(helperText());
+
+        adapter = new PromoListAdapter();
+        list.setLayoutManager(new LinearLayoutManager(requireContext()));
+        list.setAdapter(adapter);
+        list.setNestedScrollingEnabled(false);
+
+        view.findViewById(R.id.dsr_filter).setOnClickListener(v ->
+                new StoreSheet().show(getChildFragmentManager(), "store"));
+        view.findViewById(R.id.dsr_date_button).setOnClickListener(v ->
+                new DatePickSheet().show(getChildFragmentManager(), "date"));
+        view.findViewById(R.id.dsr_close).setOnClickListener(v -> home());
+        refresh.setOnClickListener(v -> refresh());
+        cashier.setOnClickListener(v -> showCashiers());
+        addPromo.setOnClickListener(v -> snack(R.string.later_add_promo));
+
+        TabLayout tabs = view.findViewById(R.id.dsr_tabs);
+        tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override
+            public void onTabSelected(TabLayout.Tab tab) {
+                model.tab(tab.getPosition());
+                showTab();
+            }
+
+            @Override
+            public void onTabUnselected(TabLayout.Tab tab) {
+            }
+
+            @Override
+            public void onTabReselected(TabLayout.Tab tab) {
+            }
+        });
+        TabLayout.Tab current = tabs.getTabAt(model.tab());
+        if (current != null) {
+            current.select();
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (!(getActivity() instanceof KioskActivity)) {
+            return;
+        }
+        KioskActivity activity = (KioskActivity) getActivity();
+        if (!activity.isUnlocked()) {
+            activity.lock();
+            return;
+        }
+        showOffline();
+        reload();
+    }
+
+    @Override
+    public String storeCode() {
+        return snapshot.storeCode;
+    }
+
+    @Override
+    public String storeName() {
+        return snapshot.storeName;
+    }
+
+    @Override
+    public LocalDate selectedDate() {
+        return activityDate();
+    }
+
+    @Override
+    public List<DsrSnapshot.DateChoice> dateChoices() {
+        return snapshot.dates;
+    }
+
+    @Override
+    public void onDateChosen(LocalDate date) {
+        if (getActivity() instanceof KioskActivity) {
+            ((KioskActivity) getActivity()).setSalesDate(date);
+        }
+        reload();
+    }
+
+    private void reload() {
+        int gen = ++loadGen;
+        LocalDate date = activityDate();
+        boolean online = online();
+        ServiceLocator locator = ServiceLocator.get();
+        locator.executors().diskIO().execute(() -> {
+            DsrSnapshot loaded;
+            try {
+                loaded = DsrSnapshot.load(locator.database(), date, online, locator.clock());
+            } catch (RuntimeException e) {
+                loaded = DsrSnapshot.failed();
+            }
+            DsrSnapshot ready = loaded;
+            locator.executors().main().execute(() -> {
+                if (!isAdded() || gen != loadGen) {
+                    return;
+                }
+                snapshot = ready;
+                bind();
+            });
+        });
+    }
+
+    private void bind() {
+        if (snapshot.storageError) {
+            snack(R.string.storage_error);
+        }
+        String code = snapshot.storeCode == null || snapshot.storeCode.isEmpty()
+                ? getString(R.string.store_empty) : snapshot.storeCode;
+        storeChip.setText(code);
+        storeCode.setText(code);
+        storeName.setText(snapshot.storeName == null || snapshot.storeName.isEmpty()
+                ? getString(R.string.store_empty) : snapshot.storeName);
+        dateLabel.setText(snapshot.dateLabel);
+        dayStatus.setKind(snapshot.dayStatus);
+        dayMoney.setText(Money.toDisplay(snapshot.netCents));
+        dayQty.setText(getString(R.string.day_qty, snapshot.qty));
+        cashier.setText(getString(R.string.cashier_chip,
+                snapshot.cashierName == null || snapshot.cashierName.isEmpty()
+                        ? getString(R.string.store_empty) : snapshot.cashierName));
+        notice.setVisibility(snapshot.tooManyPromos ? View.VISIBLE : View.GONE);
+        notice.setText(getString(R.string.too_many_promos, snapshot.maxPromos));
+        showTab();
+    }
+
+    private void showTab() {
+        boolean recon = model.tab() == DsrViewModel.RECON;
+        boolean promo = model.tab() == DsrViewModel.PROMO;
+        reconNote.setVisibility(recon ? View.VISIBLE : View.GONE);
+        addPromo.setVisibility(model.tab() == DsrViewModel.INPUT ? View.VISIBLE : View.GONE);
+        list.setVisibility(recon ? View.GONE : View.VISIBLE);
+        empty.setVisibility(!recon && snapshot.cards.isEmpty() ? View.VISIBLE : View.GONE);
+        adapter.submit(snapshot.cards, promo, new PromoCardViewHolder.Clicks() {
+            @Override
+            public void addItem(DsrSnapshot.PromoCard card) {
+                if ("CLOSED".equals(card.status) || "AWAIT_RECON".equals(card.status)) {
+                    snack(R.string.reopen_to_add);
+                } else {
+                    snack(R.string.later_add_item);
+                }
+            }
+
+            @Override
+            public void close(DsrSnapshot.PromoCard card) {
+                snack(R.string.later_status);
+            }
+
+            @Override
+            public void dayOff(DsrSnapshot.PromoCard card) {
+                snack(R.string.later_status);
+            }
+
+            @Override
+            public void reopen(DsrSnapshot.PromoCard card) {
+                snack(R.string.later_status);
+            }
+        });
+    }
+
+    private void showCashiers() {
+        if (snapshot.cashiers.isEmpty()) {
+            snack(R.string.no_cashiers);
+            return;
+        }
+        PopupMenu menu = new PopupMenu(requireContext(), cashier);
+        for (DsrSnapshot.CashierChoice choice : snapshot.cashiers) {
+            MenuItem item = menu.getMenu().add(choice.name);
+            item.setOnMenuItemClickListener(ignored -> {
+                saveCashier(choice.id);
+                return true;
+            });
+        }
+        menu.show();
+    }
+
+    private void saveCashier(String cashierId) {
+        LocalDate date = activityDate();
+        ServiceLocator locator = ServiceLocator.get();
+        locator.executors().diskIO().execute(() -> {
+            try {
+                AppDatabase db = locator.database();
+                BusinessDayEntity row = db.businessDayDao().get(date.toString());
+                if (row == null) {
+                    row = new BusinessDayEntity();
+                    row.businessDate = date.toString();
+                    row.weekKey = BusinessDates.weekKey(date);
+                }
+                row.cashierId = cashierId;
+                db.businessDayDao().upsert(row);
+            } catch (RuntimeException ignored) {
+                locator.executors().main().execute(() -> {
+                    if (isAdded()) {
+                        snack(R.string.storage_error);
+                    }
+                });
+                return;
+            }
+            locator.executors().main().execute(() -> {
+                if (isAdded()) {
+                    reload();
+                }
+            });
+        });
+    }
+
+    private void refresh() {
+        refresh.setEnabled(false);
+        ServiceLocator locator = ServiceLocator.get();
+        locator.executors().diskIO().execute(() -> {
+            Result<String> result;
+            try {
+                result = locator.pull().run();
+            } catch (RuntimeException e) {
+                result = Result.fail("storage");
+            }
+            Result<String> done = result;
+            locator.executors().main().execute(() -> {
+                if (!isAdded()) {
+                    return;
+                }
+                refresh.setEnabled(true);
+                if (!done.isOk()) {
+                    snack(R.string.refresh_failed);
+                }
+                reload();
+            });
+        });
+    }
+
+    private void home() {
+        if (getActivity() instanceof KioskActivity) {
+            ((KioskActivity) getActivity()).showHome();
+        }
+    }
+
+    private LocalDate activityDate() {
+        if (getActivity() instanceof KioskActivity) {
+            return ((KioskActivity) getActivity()).salesDate();
+        }
+        return BusinessDates.todayManila(ServiceLocator.get().clock());
+    }
+
+    private void showOffline() {
+        offline.setVisibility(online() ? View.GONE : View.VISIBLE);
+    }
+
+    private boolean online() {
+        ConnectivityManager connectivity = (ConnectivityManager)
+                requireContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        Network network = connectivity == null ? null : connectivity.getActiveNetwork();
+        return network != null;
+    }
+
+    private void snack(int message) {
+        if (getView() != null) {
+            Snackbar.make(getView(), message, Snackbar.LENGTH_LONG).show();
+        }
+    }
+
+    private CharSequence helperText() {
+        String text = getString(R.string.dsr_helper);
+        SpannableString styled = new SpannableString(text);
+        int at = text.lastIndexOf("Barcode");
+        if (at >= 0) {
+            styled.setSpan(new ForegroundColorSpan(requireContext().getColor(R.color.primary_blue)),
+                    at, at + "Barcode".length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return styled;
+    }
+}
