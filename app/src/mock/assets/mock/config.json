@@ -1,0 +1,39 @@
+{
+  "config_version": 17,
+  "store": {
+    "store_code": "SJDM",
+    "store_name": "MCJIM LEATHER GALLERY",
+    "store_location": "SM City San Jose del Monte, Bulacan",
+    "business_timezone": "Asia/Manila"
+  },
+  "brands": [
+    { "brand_code": "MCJIM", "name": "MCJIM" },
+    { "brand_code": "MONTEGANI", "name": "MONTEGANI" }
+  ],
+  "categories": [
+    { "category_code": "BELT", "name": "Belt" },
+    { "category_code": "WALLET", "name": "Wallet" },
+    { "category_code": "BAG", "name": "Bag" },
+    { "category_code": "PURSE_OTHERS", "name": "Purse/Others" }
+  ],
+  "cashiers": [
+    { "cashier_id": "C-01", "name": "April Palanca", "active": true },
+    { "cashier_id": "C-02", "name": "M. Dela Cruz", "active": true }
+  ],
+  "promos": [
+    { "promo_code": "P-014", "display_name": "L.SABUS", "full_name": "Lorna Sabus", "role": "HEAD", "brand_code": "MCJIM", "active": true, "sort_order": 1 },
+    { "promo_code": "P-018", "display_name": "E.PEREZ", "full_name": "E. Perez", "role": "MEMBER", "brand_code": "MCJIM", "active": true, "sort_order": 2 },
+    { "promo_code": "P-021", "display_name": "AILEEN", "full_name": "Aileen", "role": "MEMBER", "brand_code": "MONTEGANI", "active": true, "sort_order": 3 },
+    { "promo_code": "P-022", "display_name": "J.TRINIDAD", "full_name": "J. Trinidad", "role": "RELIEVER", "brand_code": "MCJIM", "active": true, "sort_order": 4 },
+    { "promo_code": "P-030", "display_name": "A.SOTERNA", "full_name": "A. Soterna", "role": "MEMBER", "brand_code": "MONTEGANI", "active": true, "sort_order": 5 },
+    { "promo_code": "P-031", "display_name": "L.CRUZ", "full_name": "L. Cruz", "role": "RELIEVER", "brand_code": "MCJIM", "active": true, "sort_order": 6 }
+  ],
+  "discount_options": [0, 10, 20],
+  "limits": {
+    "max_promos": 8,
+    "max_lines_per_promo_day": 64,
+    "max_open_entries": 40,
+    "editable_past_days": 7
+  },
+  "pin_policy": { "mode": "LOCAL", "system_pin": null, "master_pin": null }
+}

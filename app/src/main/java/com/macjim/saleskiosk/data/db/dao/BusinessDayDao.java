@@ -20,4 +20,7 @@ public interface BusinessDayDao {
 
     @Query("SELECT * FROM business_day WHERE business_date >= :fromDate AND business_date <= :toDate ORDER BY business_date")
     List<BusinessDayEntity> range(String fromDate, String toDate);
+
+    @Query("SELECT * FROM business_day WHERE week_key = :weekKey")
+    List<BusinessDayEntity> forWeek(String weekKey);
 }

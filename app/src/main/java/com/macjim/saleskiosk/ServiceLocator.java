@@ -5,8 +5,15 @@ import android.content.Context;
 import com.macjim.saleskiosk.core.AppClock;
 import com.macjim.saleskiosk.core.AppExecutors;
 import com.macjim.saleskiosk.core.SystemAppClock;
+import com.macjim.saleskiosk.data.api.ApiClient;
+import com.macjim.saleskiosk.data.api.DeviceTokenStore;
+import com.macjim.saleskiosk.data.api.KioskApi;
 import com.macjim.saleskiosk.data.db.AppDatabase;
+import com.macjim.saleskiosk.data.db.SettingKeys;
+import com.macjim.saleskiosk.data.repo.ConfigRepository;
+import com.macjim.saleskiosk.data.repo.ItemRepository;
 import com.macjim.saleskiosk.data.repo.PinRepository;
+import com.macjim.saleskiosk.data.repo.PullRunner;
 import com.macjim.saleskiosk.kiosk.KioskManager;
 
 /**
@@ -23,6 +30,10 @@ public final class ServiceLocator {
     private final KioskManager kiosk;
     private AppDatabase database;
     private PinRepository pins;
+    private KioskApi api;
+    private ConfigRepository config;
+    private ItemRepository items;
+    private PullRunner pull;
 
     private ServiceLocator(Context context) {
         this.appContext = context.getApplicationContext();
@@ -71,6 +82,50 @@ public final class ServiceLocator {
             }
         }
         return pins;
+    }
+
+    public KioskApi api() {
+        if (api == null) {
+            String base = "";
+            try {
+                String stored = database().settingDao().get(SettingKeys.API_BASE_URL);
+                if (stored != null) {
+                    base = stored;
+                }
+            } catch (RuntimeException ignored) {
+                base = "";
+            }
+            api = ApiClient.create(appContext, new DeviceTokenStore(appContext), () -> {
+                try {
+                    String id = database().settingDao().get(SettingKeys.DEVICE_ID);
+                    return id == null ? "" : id;
+                } catch (RuntimeException e) {
+                    return "";
+                }
+            }, base);
+        }
+        return api;
+    }
+
+    public ConfigRepository config() {
+        if (config == null) {
+            config = new ConfigRepository(api(), database());
+        }
+        return config;
+    }
+
+    public ItemRepository items() {
+        if (items == null) {
+            items = new ItemRepository(api(), database());
+        }
+        return items;
+    }
+
+    public PullRunner pull() {
+        if (pull == null) {
+            pull = new PullRunner(api(), database(), clock);
+        }
+        return pull;
     }
 
     public AppDatabase database() {

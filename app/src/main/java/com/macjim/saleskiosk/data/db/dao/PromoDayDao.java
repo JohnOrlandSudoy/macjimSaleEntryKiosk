@@ -46,6 +46,14 @@ public abstract class PromoDayDao {
         upsertRaw(entity);
     }
 
+    /** Server pull may refresh a row that is already SENT. */
+    public void applyServer(PromoDayEntity entity) {
+        upsertRaw(entity);
+    }
+
+    @Query("DELETE FROM promo_day WHERE business_date = :date")
+    public abstract void deleteForDate(String date);
+
     @Query("SELECT COUNT(*) FROM promo_day WHERE closed = 0 AND status = 'OPEN' AND "
             + "(SELECT COUNT(*) FROM sale_line WHERE sale_line.business_date = promo_day.business_date "
             + "AND sale_line.promo_code = promo_day.promo_code) >= 1")

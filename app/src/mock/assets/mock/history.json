@@ -1,0 +1,21 @@
+{
+  "store_code": "SJDM",
+  "week_key": "2026-W48",
+  "week_start": "2026-11-23",
+  "week_end": "2026-11-29",
+  "week_totals": { "qty_total": 31, "net_total": "120455.50", "cash": "70455.50", "card": "50000.00" },
+  "days": [
+    {
+      "business_date": "2026-11-23",
+      "qty_total": 12,
+      "net_total": "45210.00",
+      "cash": "25210.00",
+      "card": "20000.00",
+      "day_status": "MATCHED",
+      "promos": [
+        { "promo_code": "P-014", "status": "APPROVED", "net_total": "15000.00", "qty": 4, "day_off": false }
+      ]
+    }
+  ],
+  "cleared": false
+}

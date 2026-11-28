@@ -1,0 +1,33 @@
+{
+  "store_code": "SJDM",
+  "days": [
+    {
+      "business_date": "2026-11-25",
+      "day_status": "AWAITING_PORTAL_DATA",
+      "portal_amount": null,
+      "portal_qty": null,
+      "kiosk_amount": "9948.10",
+      "kiosk_qty": 2,
+      "batch_id": "bat_20261125_SJDM",
+      "promos": [
+        {
+          "promo_code": "P-014",
+          "status": "SENT",
+          "locked": true,
+          "server_total": "9948.10",
+          "server_qty": 2,
+          "sent_at": "2026-11-25T20:05:11+08:00"
+        },
+        {
+          "promo_code": "P-021",
+          "status": "NOT_RECEIVED",
+          "locked": false,
+          "server_total": null,
+          "server_qty": null,
+          "sent_at": null
+        }
+      ]
+    }
+  ],
+  "server_time": "2026-11-25T20:06:00+08:00"
+}

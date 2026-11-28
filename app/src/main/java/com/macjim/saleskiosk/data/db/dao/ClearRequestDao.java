@@ -20,4 +20,7 @@ public interface ClearRequestDao {
 
     @Query("SELECT * FROM clear_request WHERE status = 'QUEUED' ORDER BY created_at")
     List<ClearRequestEntity> queued();
+
+    @Query("SELECT * FROM clear_request WHERE request_id IS NOT NULL AND status IN ('QUEUED', 'PENDING_APPROVAL')")
+    List<ClearRequestEntity> awaitingServer();
 }

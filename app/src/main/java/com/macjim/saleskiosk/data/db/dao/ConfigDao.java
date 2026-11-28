@@ -45,4 +45,16 @@ public interface ConfigDao {
 
     @Query("SELECT * FROM category ORDER BY sort_order")
     List<CategoryEntity> categories();
+
+    @Query("DELETE FROM promo WHERE local_only = 0")
+    void deleteServerPromos();
+
+    @Query("DELETE FROM cashier WHERE local_only = 0")
+    void deleteServerCashiers();
+
+    @Query("DELETE FROM brand")
+    void deleteBrands();
+
+    @Query("DELETE FROM category")
+    void deleteCategories();
 }

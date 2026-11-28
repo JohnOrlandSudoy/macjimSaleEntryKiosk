@@ -38,3 +38,14 @@ Choices made where the build spec did not name a type or a file.
 - Idle dim is 60 seconds and idle return-to-lock is 300 seconds, from `dim_after_sec` and `lock_after_sec`, with those numbers as the fallback. A touch or a future scan restores brightness and restarts both timers. The screen-on flag follows plug state only.
 - If idle lock drops an unsaved entry, the "Unsaved item discarded" snackbar shows after the next successful PIN. No sheet exists yet, so nothing marks an unsaved entry.
 - `BootReceiver` starts the activity after `BOOT_COMPLETED` and does not treat that as the reliable reboot path. Persistent Home is step 15.
+
+## Step 5
+
+- The mock interceptor never calls the network. An empty or non-https base URL becomes `https://kiosk.invalid/api/kiosk/v1/` so Retrofit can start, and the live flavor still refuses cleartext.
+- Logging is split: debug builds redact `Authorization`; release builds add no logging interceptor, because that library is debug-only.
+- Config pull keeps `local_only` promos and cashiers. Before the phone is registered, config is requested for store `SJDM`.
+- A server promo status of `NOT_RECEIVED` does not create a row and does not replace a local OPEN row. `SENT` and `APPROVED` are stored as local SENT and locked.
+- An APPROVED clear-request archives that week's business days and deletes their lines and promo-days. A QUEUED clear with no `request_id` waits for the clear-week screen.
+- The device token is stored in EncryptedSharedPreferences. The mock token is a fixture value, not a production token.
+- Settings toggles (`simulateOffline`, `simulate500`, `simulate401`, delay, reset) exist on the interceptor. The Settings screen that calls them is a later step.
+- The mock server's "today" for date-range checks is 2026-11-25, the same day as the fixtures. The phone clock still decides which days PullWorker asks for.

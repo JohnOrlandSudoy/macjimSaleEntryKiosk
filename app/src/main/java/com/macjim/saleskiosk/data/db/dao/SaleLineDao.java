@@ -39,6 +39,9 @@ public abstract class SaleLineDao {
     @Query("DELETE FROM sale_line WHERE line_id = :lineId")
     protected abstract void deleteRaw(String lineId);
 
+    @Query("DELETE FROM sale_line WHERE business_date = :date")
+    public abstract void deleteForDate(String date);
+
     @Query("SELECT * FROM sale_line WHERE line_id = :lineId")
     protected abstract SaleLineEntity find(String lineId);
 
