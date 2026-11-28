@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/screen_padding"
+        android:paddingEnd="@dimen/screen_padding">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="@font/roboto_medium"
+            android:text="@string/home_title"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/store_chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_chip"
+            android:fontFamily="@font/roboto_bold"
+            android:paddingStart="12dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="6dp"
+            android:text="@string/store_empty"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp" />
+
+        <View
+            android:layout_width="10dp"
+            android:layout_height="10dp"
+            android:layout_marginStart="12dp"
+            android:background="@drawable/dot_scanner"
+            android:contentDescription="@string/scanner_off" />
+
+        <TextView
+            android:id="@+id/offline_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:fontFamily="@font/roboto_medium"
+            android:text="@string/offline"
+            android:textColor="@color/red"
+            android:textSize="13sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/border" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="@dimen/screen_padding">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/home_sales"
+                style="@style/Widget.SalesKiosk.HomeButton"
+                android:text="@string/home_sales"
+                app:icon="@drawable/ic_home_sales" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/home_recon"
+                style="@style/Widget.SalesKiosk.HomeButton"
+                android:text="@string/home_recon"
+                app:icon="@drawable/ic_home_recon" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/home_pdf"
+                style="@style/Widget.SalesKiosk.HomeButton"
+                android:text="@string/home_pdf"
+                app:icon="@drawable/ic_home_pdf" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/home_history"
+                style="@style/Widget.SalesKiosk.HomeButton"
+                android:text="@string/home_history"
+                app:icon="@drawable/ic_home_history" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/home_sync"
+                style="@style/Widget.SalesKiosk.HomeButton"
+                android:text="@string/home_sync"
+                app:icon="@drawable/ic_home_sync" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/home_settings"
+                style="@style/Widget.SalesKiosk.HomeButton"
+                android:text="@string/home_settings"
+                app:icon="@drawable/ic_home_settings" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/home_lock"
+                style="@style/Widget.SalesKiosk.LockButton"
+                android:text="@string/home_lock" />
+        </LinearLayout>
+    </ScrollView>
+
+    <TextView
+        android:id="@+id/home_footer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="@font/roboto_medium"
+        android:gravity="center"
+        android:padding="@dimen/screen_padding"
+        android:textColor="@color/text_secondary"
+        android:textSize="13sp" />
+</LinearLayout>

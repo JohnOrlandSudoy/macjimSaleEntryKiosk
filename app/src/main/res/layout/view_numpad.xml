@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<GridLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:alignmentMode="alignBounds"
+    android:columnCount="3"
+    android:rowCount="4"
+    android:useDefaultMargins="false">
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/key_1"
+        style="@style/Widget.SalesKiosk.Key"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/keypad_key"
+        android:layout_columnWeight="1"
+        android:layout_margin="4dp"
+        android:text="1" />
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/key_2"
+        style="@style/Widget.SalesKiosk.Key"
+        android:text="2" />
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/key_3"
+        style="@style/Widget.SalesKiosk.Key"
+        android:text="3" />
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/key_4"
+        style="@style/Widget.SalesKiosk.Key"
+        android:text="4" />
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/key_5"
+        style="@style/Widget.SalesKiosk.Key"
+        android:text="5" />
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/key_6"
+        style="@style/Widget.SalesKiosk.Key"
+        android:text="6" />
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/key_7"
+        style="@style/Widget.SalesKiosk.Key"
+        android:text="7" />
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/key_8"
+        style="@style/Widget.SalesKiosk.Key"
+        android:text="8" />
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/key_9"
+        style="@style/Widget.SalesKiosk.Key"
+        android:text="9" />
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/key_clear"
+        style="@style/Widget.SalesKiosk.Key"
+        android:text="@string/key_clear"
+        android:textSize="16sp" />
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/key_0"
+        style="@style/Widget.SalesKiosk.Key"
+        android:text="0" />
+
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/key_back"
+        style="@style/Widget.SalesKiosk.Key"
+        android:text="@string/key_backspace" />
+</GridLayout>
