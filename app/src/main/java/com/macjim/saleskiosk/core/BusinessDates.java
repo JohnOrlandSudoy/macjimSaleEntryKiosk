@@ -1,0 +1,61 @@
+package com.macjim.saleskiosk.core;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.IsoFields;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Business dates are always Asia/Manila, even when the phone timezone is not. */
+public final class BusinessDates {
+
+    public static final ZoneId MANILA = ZoneId.of("Asia/Manila");
+
+    private static final DateTimeFormatter LABEL =
+            DateTimeFormatter.ofPattern("EEE \u00B7 MMM d, yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter ISO_OFFSET =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX");
+
+    private BusinessDates() {
+    }
+
+    public static LocalDate todayManila(AppClock clock) {
+        return clock.nowManila().withZoneSameInstant(MANILA).toLocalDate();
+    }
+
+    /** Today first, then the previous 7 days. Eight dates. English labels. */
+    public static List<SelectableDate> selectableDates(AppClock clock) {
+        LocalDate today = todayManila(clock);
+        List<SelectableDate> dates = new ArrayList<>(8);
+        for (int i = 0; i < 8; i++) {
+            LocalDate date = today.minusDays(i);
+            dates.add(new SelectableDate(date, date.format(LABEL)));
+        }
+        return dates;
+    }
+
+    /** ISO week, Monday start. Example {@code 2026-W53}. */
+    public static String weekKey(LocalDate date) {
+        int year = date.get(IsoFields.WEEK_BASED_YEAR);
+        int week = date.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR);
+        return String.format(Locale.US, "%d-W%02d", year, week);
+    }
+
+    /** Epoch millis as Manila local time with a numeric offset. */
+    public static String isoOffset(long epochMs) {
+        return Instant.ofEpochMilli(epochMs).atZone(MANILA).format(ISO_OFFSET);
+    }
+
+    public static final class SelectableDate {
+        public final LocalDate date;
+        public final String label;
+
+        public SelectableDate(LocalDate date, String label) {
+            this.date = date;
+            this.label = label;
+        }
+    }
+}

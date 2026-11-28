@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#FFFFFF</color>
+    <color name="surface_alt">#F7F9FC</color>
+    <color name="border">#E5E5E5</color>
+    <color name="text_primary">#1F2328</color>
+    <color name="text_secondary">#6B7280</color>
+    <color name="primary_blue">#1A56DB</color>
+    <color name="primary_blue_light">#EEF3FE</color>
+    <color name="green">#0E7A36</color>
+    <color name="green_light">#DCFCE7</color>
+    <color name="red">#C62828</color>
+    <color name="red_light">#FDECEA</color>
+    <color name="orange">#F26C00</color>
+    <color name="orange_light">#FFF1E5</color>
+    <color name="yellow">#E0B000</color>
+    <color name="yellow_light">#FFF8DB</color>
+    <color name="black">#111111</color>
+    <color name="white">#FFFFFF</color>
+    <color name="purple">#5E35B1</color>
+    <color name="purple_light">#EDE7F6</color>
+    <color name="forced_matched_fill">#DBEAFE</color>
+    <color name="closed_outline">#999999</color>
+    <color name="closed_text">#333333</color>
+    <color name="closed_fill">#F2F2F2</color>
+    <color name="await_recon_text">#B45309</color>
+    <color name="pending_text">#8A6D00</color>
+    <color name="sent_fill">#E6F6EC</color>
+</resources>

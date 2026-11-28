@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="min_touch">56dp</dimen>
+    <dimen name="keypad_key">72dp</dimen>
+    <dimen name="card_radius">8dp</dimen>
+    <dimen name="sheet_top_radius">12dp</dimen>
+    <dimen name="badge_radius">20dp</dimen>
+    <dimen name="screen_padding">16dp</dimen>
+    <dimen name="list_spacing">8dp</dimen>
+</resources>
