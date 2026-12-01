@@ -8,7 +8,7 @@ import java.lang.ref.WeakReference;
 
 /**
  * Dims the screen after idle, then returns to the system PIN.
- * Does not start lock task. Scans count as interaction once the scanner exists.
+ * Does not start lock task. A scan calls noteScan() and counts as a touch.
  */
 public final class IdleController {
 
@@ -105,7 +105,7 @@ public final class IdleController {
         arm();
     }
 
-    /** Scanner input is an interaction. ScanRouter will call this in a later step. */
+    /** Scanner input is an interaction. */
     public void noteScan() {
         noteInteraction();
     }

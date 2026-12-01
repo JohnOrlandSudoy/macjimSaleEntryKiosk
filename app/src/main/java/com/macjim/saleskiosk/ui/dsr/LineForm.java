@@ -8,7 +8,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-/** One manual or scanned line before it is written. Scan delivery is a later step. */
+/** One manual or scanned line before it is written. SCAN locks qty at 1. */
 public final class LineForm {
 
     public static final String ERR_BARCODE = "barcode";

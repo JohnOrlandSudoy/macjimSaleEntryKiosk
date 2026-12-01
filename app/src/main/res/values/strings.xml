@@ -12,6 +12,7 @@
     <string name="store_empty">—</string>
     <string name="offline">Offline</string>
     <string name="scanner_off">Scanner not connected</string>
+    <string name="scanner_on">Scanner connected</string>
     <string name="home_sales">Daily Sales Report</string>
     <string name="home_recon">Recon &amp; Submit</string>
     <string name="home_pdf">Daily Report PDF</string>
@@ -123,4 +124,9 @@
     <string name="err_promo_taken">That code is already used.</string>
     <string name="err_promo_role">Choose a role.</string>
     <string name="err_promo_brand">Choose a brand.</string>
+    <string name="scan_ignored">Scan ignored on this screen</string>
+    <string name="scan_arm_first">Tap + Add item on a promo first</string>
+    <string name="save_current_item">Save current item first?</string>
+    <string name="save">Save</string>
+    <string name="discard">Discard</string>
 </resources>

@@ -199,7 +199,7 @@ final class LineSheetController {
         categoryOther.setText(form.categoryText);
         profile.setText(form.customerProfile);
         rendering = false;
-        barcode.setEnabled(!readOnly && !form.scanned());
+        barcode.setEnabled(!readOnly);
         search.setEnabled(!readOnly);
         stock.setEnabled(!readOnly);
         categoryOther.setEnabled(!readOnly);
@@ -235,6 +235,32 @@ final class LineSheetController {
 
     void setTitle(String text) {
         title.setText(text);
+    }
+
+    /** Barcode and qty only. Stock, price, and customer stay as they are. */
+    void showScanned(String code) {
+        if (form == null) {
+            return;
+        }
+        form.entryMethod = "SCAN";
+        form.barcode = code == null ? "" : code;
+        form.qty.setValue(1);
+        rendering = true;
+        barcode.setText(form.barcode);
+        rendering = false;
+        barcode.setEnabled(!readOnly);
+        barcode.setShowSoftInputOnFocus(false);
+        pad.setVisibility(View.GONE);
+        padTarget = Pad.NONE;
+        paintNumbers();
+        focusBarcode();
+    }
+
+    void rebind() {
+        if (form == null || context == null) {
+            return;
+        }
+        bind(form, context, readOnly, false);
     }
 
     void focusBarcode() {

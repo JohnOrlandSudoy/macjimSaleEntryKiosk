@@ -2,20 +2,33 @@ package com.macjim.saleskiosk;
 
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.os.BatteryManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.view.KeyEvent;
+import android.view.View;
 import android.view.WindowManager;
+import android.widget.EditText;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.LiveData;
 
 import com.google.android.material.snackbar.Snackbar;
 import com.macjim.saleskiosk.core.BusinessDates;
 import com.macjim.saleskiosk.data.db.AppDatabase;
 import com.macjim.saleskiosk.data.db.SettingKeys;
+import com.macjim.saleskiosk.data.db.entity.SettingEntity;
 import com.macjim.saleskiosk.kiosk.IdleController;
+import com.macjim.saleskiosk.scanner.ScanDelivery;
+import com.macjim.saleskiosk.scanner.ScanRouter;
+import com.macjim.saleskiosk.scanner.ScannerDeviceTracker;
+import com.macjim.saleskiosk.ui.dsr.AddItemSheet;
 import com.macjim.saleskiosk.ui.dsr.DsrFragment;
 import com.macjim.saleskiosk.ui.home.HomeFragment;
 import com.macjim.saleskiosk.ui.lock.LockFragment;
@@ -33,6 +46,12 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
     private boolean pendingDiscardNotice;
     private IdleController idle;
     private LocalDate salesDate;
+    private ScanRouter router;
+    private ScannerDeviceTracker tracker;
+    private ToneGenerator tones;
+    private String scannerDescriptor = "";
+    private String heldCode;
+    private long heldUntil;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -51,6 +70,12 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
         idle = IdleController.onMain(this);
         idle.start(chargingNow());
         loadIdleDurations();
+        tracker = new ScannerDeviceTracker();
+        tracker.start(this);
+        startTones();
+        router = new ScanRouter(scanHost, new ScanRouter.MainScheduler(new Handler(Looper.getMainLooper())),
+                SystemClock::elapsedRealtime);
+        loadScannerDescriptor();
         if (savedInstanceState == null) {
             showLock();
         }
@@ -66,6 +91,13 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
 
     @Override
     protected void onDestroy() {
+        if (tracker != null) {
+            tracker.stop();
+        }
+        if (tones != null) {
+            tones.release();
+            tones = null;
+        }
         if (idle != null) {
             idle.stop();
         }
@@ -110,7 +142,23 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
     public void lock() {
         unlocked = false;
         salesDate = null;
+        heldCode = null;
         showLock();
+    }
+
+    public LiveData<ScannerDeviceTracker.ScannerState> scannerState() {
+        return tracker.state();
+    }
+
+    /** A scan held because no promo was armed. Empty once it is used or older than 10 seconds. */
+    public String takeHeldScan() {
+        if (heldCode == null || !ScanDelivery.held(SystemClock.elapsedRealtime(), heldUntil)) {
+            heldCode = null;
+            return "";
+        }
+        String code = heldCode;
+        heldCode = null;
+        return code;
     }
 
     /** Null until the user picks a day. Unlock and lock both return to today. */
@@ -166,6 +214,9 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (router != null && router.onKey(event)) {
+            return true;
+        }
         if (current() instanceof LockFragment && swallow(event)) {
             return true;
         }
@@ -221,6 +272,191 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
 
     private Fragment current() {
         return getSupportFragmentManager().findFragmentById(R.id.content);
+    }
+
+    private final ScanRouter.Host scanHost = new ScanRouter.Host() {
+        @Override
+        public String savedDescriptor() {
+            return scannerDescriptor;
+        }
+
+        @Override
+        public void rememberDescriptor(String descriptor) {
+            scannerDescriptor = descriptor == null ? "" : descriptor;
+            if (tracker != null) {
+                tracker.setDescriptor(scannerDescriptor);
+            }
+            ServiceLocator locator = ServiceLocator.get();
+            locator.executors().diskIO().execute(() -> {
+                try {
+                    locator.database().settingDao().put(
+                            new SettingEntity(SettingKeys.SCANNER_DESCRIPTOR, scannerDescriptor));
+                } catch (RuntimeException ignored) {
+                    // The dot still follows the in-memory descriptor for this run.
+                }
+            });
+        }
+
+        @Override
+        public boolean textFieldFocused() {
+            View focus = getCurrentFocus();
+            return focus instanceof EditText && focus.isFocused();
+        }
+
+        @Override
+        public void insertText(String text) {
+            View focus = getCurrentFocus();
+            if (!(focus instanceof EditText) || text == null || text.isEmpty()) {
+                return;
+            }
+            EditText edit = (EditText) focus;
+            int start = Math.max(edit.getSelectionStart(), 0);
+            int end = Math.max(edit.getSelectionEnd(), start);
+            edit.getText().replace(start, end, text);
+        }
+
+        @Override
+        public void onScan(String code) {
+            deliverScan(code);
+        }
+    };
+
+    private void deliverScan(String code) {
+        if (idle != null) {
+            idle.noteScan();
+        }
+        ScanDelivery.Place place = scanPlace();
+        if (place == ScanDelivery.Place.ADD) {
+            beep(true);
+            Fragment screen = current();
+            if (screen == null) {
+                return;
+            }
+            Fragment sheet = screen.getChildFragmentManager().findFragmentByTag("add-item");
+            if (sheet instanceof AddItemSheet) {
+                ((AddItemSheet) sheet).onScan(code);
+            }
+            return;
+        }
+        if (place == ScanDelivery.Place.DSR) {
+            readArmedPromo(code);
+            return;
+        }
+        ScanDelivery.Action action = ScanDelivery.choose(place, true, false);
+        beep(false);
+        if (action != ScanDelivery.Action.SWALLOW) {
+            snack(R.string.scan_ignored);
+        }
+    }
+
+    private void readArmedPromo(String code) {
+        ServiceLocator locator = ServiceLocator.get();
+        locator.executors().diskIO().execute(() -> {
+            String armed = "";
+            try {
+                String value = locator.database().settingDao().get(SettingKeys.ARMED_PROMO);
+                armed = value == null ? "" : value;
+            } catch (RuntimeException ignored) {
+                armed = "";
+            }
+            String promo = armed;
+            locator.executors().main().execute(() -> openArmedScan(code, promo));
+        });
+    }
+
+    private void openArmedScan(String code, String promo) {
+        if (scanPlace() != ScanDelivery.Place.DSR) {
+            return;
+        }
+        boolean armed = promo != null && !promo.isEmpty();
+        ScanDelivery.Action action = ScanDelivery.choose(ScanDelivery.Place.DSR, true, armed);
+        beep(true);
+        if (action == ScanDelivery.Action.HOLD) {
+            heldCode = code;
+            heldUntil = SystemClock.elapsedRealtime() + ScanDelivery.HOLD_MS;
+            snack(R.string.scan_arm_first);
+            return;
+        }
+        heldCode = null;
+        Fragment screen = current();
+        if (screen instanceof DsrFragment) {
+            ((DsrFragment) screen).openScanned(promo, code);
+        }
+    }
+
+    private ScanDelivery.Place scanPlace() {
+        if (!unlocked || current() instanceof LockFragment) {
+            return ScanDelivery.Place.LOCK;
+        }
+        Fragment screen = current();
+        if (!(screen instanceof DsrFragment)) {
+            return ScanDelivery.Place.OTHER;
+        }
+        if (screen.getChildFragmentManager().findFragmentByTag("master-pin") != null) {
+            return ScanDelivery.Place.MASTER;
+        }
+        if (screen.getChildFragmentManager().findFragmentByTag("edit-line") != null) {
+            return ScanDelivery.Place.NUMERIC;
+        }
+        if (screen.getChildFragmentManager().findFragmentByTag("add-item") != null) {
+            return ScanDelivery.Place.ADD;
+        }
+        if (screen.getChildFragmentManager().findFragmentByTag("date") != null
+                || screen.getChildFragmentManager().findFragmentByTag("store") != null
+                || screen.getChildFragmentManager().findFragmentByTag("promo-edit") != null) {
+            return ScanDelivery.Place.OTHER;
+        }
+        return ScanDelivery.Place.DSR;
+    }
+
+    private void loadScannerDescriptor() {
+        ServiceLocator locator = ServiceLocator.get();
+        locator.executors().diskIO().execute(() -> {
+            String saved = "";
+            try {
+                String value = locator.database().settingDao().get(SettingKeys.SCANNER_DESCRIPTOR);
+                saved = value == null ? "" : value;
+            } catch (RuntimeException ignored) {
+                saved = "";
+            }
+            String ready = saved;
+            locator.executors().main().execute(() -> {
+                if (!scannerDescriptor.isEmpty()) {
+                    return;
+                }
+                scannerDescriptor = ready;
+                if (tracker != null) {
+                    tracker.setDescriptor(ready);
+                }
+            });
+        });
+    }
+
+    private void startTones() {
+        try {
+            tones = new ToneGenerator(AudioManager.STREAM_MUSIC, 80);
+        } catch (RuntimeException ignored) {
+            tones = null;
+        }
+    }
+
+    private void beep(boolean accepted) {
+        if (tones == null) {
+            return;
+        }
+        try {
+            tones.startTone(accepted ? ToneGenerator.TONE_PROP_ACK : ToneGenerator.TONE_PROP_NACK,
+                    accepted ? 90 : 180);
+        } catch (RuntimeException ignored) {
+            // A missing tone must not drop the scan.
+        }
+    }
+
+    private void snack(int message) {
+        View content = findViewById(R.id.content);
+        if (content != null) {
+            Snackbar.make(content, message, Snackbar.LENGTH_LONG).show();
+        }
     }
 
     private static boolean swallow(KeyEvent event) {

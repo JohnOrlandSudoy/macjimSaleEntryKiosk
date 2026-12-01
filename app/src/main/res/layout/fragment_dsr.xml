@@ -38,6 +38,7 @@
             android:textSize="13sp" />
 
         <View
+            android:id="@+id/scanner_dot"
             android:layout_width="10dp"
             android:layout_height="10dp"
             android:layout_marginStart="12dp"

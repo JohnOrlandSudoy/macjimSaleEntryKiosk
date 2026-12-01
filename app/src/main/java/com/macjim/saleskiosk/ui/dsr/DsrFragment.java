@@ -34,6 +34,7 @@ import com.macjim.saleskiosk.data.db.SettingKeys;
 import com.macjim.saleskiosk.data.db.entity.BusinessDayEntity;
 import com.macjim.saleskiosk.data.db.entity.SaleLineEntity;
 import com.macjim.saleskiosk.data.db.entity.SettingEntity;
+import com.macjim.saleskiosk.scanner.ScannerDot;
 import com.macjim.saleskiosk.ui.common.BadgeView;
 import com.macjim.saleskiosk.ui.pin.MasterPinSheet;
 import com.macjim.saleskiosk.ui.settings.PromoEditSheet;
@@ -42,7 +43,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Daily sales list. Add promo, add item, and edit save. Close, day off, and recon do not.
+ * Daily sales list. Add promo, add item, and edit save. A scan opens Add item for the armed promo.
+ * Close, day off, and recon do not save.
  */
 public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSheet.Host,
         MasterPinSheet.Host {
@@ -95,6 +97,10 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
         refresh = view.findViewById(R.id.dsr_refresh);
         TextView helper = view.findViewById(R.id.dsr_helper);
         helper.setText(helperText());
+        if (getActivity() instanceof KioskActivity) {
+            ScannerDot.watch(view.findViewById(R.id.scanner_dot),
+                    ((KioskActivity) getActivity()).scannerState(), getViewLifecycleOwner());
+        }
 
         adapter = new PromoListAdapter();
         list.setLayoutManager(new LinearLayoutManager(requireContext()));
@@ -250,7 +256,11 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
                     return;
                 }
                 arm(card.promoCode);
-                AddItemSheet.create(activityDate().toString(), card.promoCode)
+                String barcode = "";
+                if (getActivity() instanceof KioskActivity) {
+                    barcode = ((KioskActivity) getActivity()).takeHeldScan();
+                }
+                AddItemSheet.create(activityDate().toString(), card.promoCode, barcode)
                         .show(getChildFragmentManager(), "add-item");
             }
 
@@ -375,6 +385,20 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
                 requireContext().getSystemService(Context.CONNECTIVITY_SERVICE);
         Network network = connectivity == null ? null : connectivity.getActiveNetwork();
         return network != null;
+    }
+
+    /** Opens Add item with a scanned barcode and qty 1. Other fields stay empty. */
+    public void openScanned(String promoCode, String barcode) {
+        if (!isAdded() || barcode == null || barcode.isEmpty()
+                || promoCode == null || promoCode.isEmpty()) {
+            return;
+        }
+        if (getChildFragmentManager().findFragmentByTag("add-item") != null) {
+            return;
+        }
+        arm(promoCode);
+        AddItemSheet.create(activityDate().toString(), promoCode, barcode)
+                .show(getChildFragmentManager(), "add-item");
     }
 
     /** Shown after a line is saved, updated, or deleted. */

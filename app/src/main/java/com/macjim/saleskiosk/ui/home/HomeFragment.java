@@ -17,6 +17,7 @@ import androidx.fragment.app.Fragment;
 import com.macjim.saleskiosk.KioskActivity;
 import com.macjim.saleskiosk.R;
 import com.macjim.saleskiosk.ServiceLocator;
+import com.macjim.saleskiosk.scanner.ScannerDot;
 import com.macjim.saleskiosk.data.db.AppDatabase;
 import com.macjim.saleskiosk.data.db.SettingKeys;
 import com.macjim.saleskiosk.data.db.entity.StoreConfigEntity;
@@ -44,6 +45,10 @@ public class HomeFragment extends Fragment {
         storeChip = view.findViewById(R.id.store_chip);
         offline = view.findViewById(R.id.offline_label);
         footer = view.findViewById(R.id.home_footer);
+        if (getActivity() instanceof KioskActivity) {
+            ScannerDot.watch(view.findViewById(R.id.scanner_dot),
+                    ((KioskActivity) getActivity()).scannerState(), getViewLifecycleOwner());
+        }
         view.findViewById(R.id.home_sales).setOnClickListener(v -> {
             if (getActivity() instanceof KioskActivity) {
                 ((KioskActivity) getActivity()).showDsr();

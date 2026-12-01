@@ -67,4 +67,11 @@ Choices made where the build spec did not name a type or a file.
 - Manual qty is 1–99 on the in-app pad. Unit price is entered in centavos on that same pad. Discount is 0, 10, or 20 from config.
 - The 64th line on a promo-day is allowed. The next line, and the 41st open promo that does not already have a line, are refused. Dates outside today and the previous 7 days are view-only.
 - PENDING and SENT lines open view-only. CLOSED and AWAIT RECON stay closed until Reopen, which is a later step.
-- Tapping + Add item arms that promo for a later scan. The scanner itself is not read yet.
+- Tapping + Add item arms that promo. The scanner was not read in this step.
+
+## Step 8
+
+- A fast external-keyboard burst with Enter, Tab, or a 120 ms pause is one barcode. Slow typing is not a scan. The same code within 400 ms is ignored. The same code after that is a new line, qty 1. Leading zeros stay.
+- On Daily Sales, a scan opens Add item for the armed promo and fills the barcode only. With no armed promo the code is held 10 seconds. A second scan while a barcode is already in the sheet asks "Save current item first?".
+- Lock, the master PIN, and the line editor swallow a scan. Home and the other sheets show "Scan ignored on this screen".
+- The top-bar dot turns green when an external keyboard is connected. The first accepted scan remembers that device.

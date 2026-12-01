@@ -14,6 +14,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.macjim.saleskiosk.KioskActivity;
 import com.macjim.saleskiosk.R;
 import com.macjim.saleskiosk.ServiceLocator;
@@ -21,23 +22,30 @@ import com.macjim.saleskiosk.core.BusinessDates;
 import com.macjim.saleskiosk.data.LockedException;
 import com.macjim.saleskiosk.data.db.entity.BrandEntity;
 import com.macjim.saleskiosk.data.db.entity.SaleLineEntity;
+import com.macjim.saleskiosk.scanner.ScanListener;
 import com.macjim.saleskiosk.ui.common.BaseSheet;
 import com.macjim.saleskiosk.ui.dsr.LineForm.Gate;
 
 import java.util.List;
 import java.util.UUID;
 
-/** Manual add. A scan can fill the barcode later; this step does not read the scanner. */
-public class AddItemSheet extends BaseSheet {
+/** Add one line. A scan fills the barcode only and locks qty at 1. */
+public class AddItemSheet extends BaseSheet implements ScanListener {
 
     private static final String ARG_DATE = "date";
     private static final String ARG_PROMO = "promo";
+    private static final String ARG_CODE = "code";
 
     public static AddItemSheet create(String date, String promoCode) {
+        return create(date, promoCode, "");
+    }
+
+    public static AddItemSheet create(String date, String promoCode, String barcode) {
         AddItemSheet sheet = new AddItemSheet();
         Bundle args = new Bundle();
         args.putString(ARG_DATE, date);
         args.putString(ARG_PROMO, promoCode);
+        args.putString(ARG_CODE, barcode == null ? "" : barcode);
         sheet.setArguments(args);
         return sheet;
     }
@@ -47,6 +55,8 @@ public class AddItemSheet extends BaseSheet {
     private String date = "";
     private String promo = "";
     private boolean saving;
+    private String pendingCode;
+    private String queuedScan;
     private ViewTreeObserver.OnWindowFocusChangeListener focusListener;
 
     @Nullable
@@ -80,6 +90,7 @@ public class AddItemSheet extends BaseSheet {
 
             @Override
             public void onCancel() {
+                queuedScan = null;
                 clearUnsaved();
                 dismiss();
             }
@@ -149,13 +160,28 @@ public class AddItemSheet extends BaseSheet {
                 LineForm form = new LineForm();
                 form.discountOptions = ready.discounts;
                 form.discountPct = defaultDiscount(ready.discounts);
-                if (brandExists(ready, ready.defaultBrand)) {
+                Bundle args = getArguments();
+                String scanned = args == null ? "" : args.getString(ARG_CODE, "");
+                boolean fromScan = scanned != null && !scanned.isEmpty();
+                if (!fromScan && brandExists(ready, ready.defaultBrand)) {
                     form.brandCode = ready.defaultBrand;
+                }
+                if (fromScan) {
+                    form.entryMethod = "SCAN";
+                    form.barcode = scanned;
                 }
                 boolean locked = ready.readOnly();
                 ui.bind(form, ready, locked, false);
                 ui.setTitle(getString(R.string.add_item_title, ready.displayName));
                 ui.focusBarcode();
+                String waiting = pendingCode;
+                pendingCode = null;
+                if (waiting != null && !waiting.isEmpty()
+                        && !waiting.equals(ui.barcodeText().trim())) {
+                    onScan(waiting);
+                } else if (!ui.barcodeText().trim().isEmpty()) {
+                    search.query(ui, online());
+                }
             });
         });
     }
@@ -209,14 +235,73 @@ public class AddItemSheet extends BaseSheet {
                     return;
                 }
                 String message = getString(R.string.added_to, name);
+                String next = queuedScan;
+                queuedScan = null;
                 clearUnsaved();
                 Fragment parent = getParentFragment();
                 dismiss();
                 if (parent instanceof DsrFragment) {
                     ((DsrFragment) parent).onLinesChanged(message);
+                    if (next != null && !next.isEmpty()) {
+                        ((DsrFragment) parent).openScanned(promo, next);
+                    }
                 }
             });
         });
+    }
+
+    @Override
+    public void onScan(String code) {
+        if (code == null || code.isEmpty() || !isAdded()) {
+            return;
+        }
+        if (ui == null || ui.form() == null) {
+            pendingCode = code;
+            return;
+        }
+        if (ui.barcodeText().trim().isEmpty()) {
+            applyScan(code);
+            return;
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setMessage(R.string.save_current_item)
+                .setPositiveButton(R.string.save, (dialog, which) -> {
+                    queuedScan = code;
+                    save();
+                })
+                .setNegativeButton(R.string.discard, (dialog, which) -> discardFor(code))
+                .show();
+    }
+
+    private void applyScan(String code) {
+        ui.showScanned(code);
+        markUnsaved();
+        search.query(ui, online());
+    }
+
+    private void discardFor(String code) {
+        LineForm form = ui.form();
+        if (form == null) {
+            return;
+        }
+        form.itemId = null;
+        form.itemName = "";
+        form.stockNo = "";
+        form.categoryCode = "";
+        form.categoryName = "";
+        form.categoryText = "";
+        form.otherCategory = false;
+        form.systemPriceCents = null;
+        form.price.clear();
+        form.customerStatus = "";
+        form.customerProfile = "";
+        form.entryMethod = "SCAN";
+        form.barcode = code;
+        form.qty.setValue(1);
+        ui.rebind();
+        ui.focusBarcode();
+        markUnsaved();
+        search.query(ui, online());
     }
 
     private void tell(String message) {
