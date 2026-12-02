@@ -129,4 +129,18 @@
     <string name="save_current_item">Save current item first?</string>
     <string name="save">Save</string>
     <string name="discard">Discard</string>
+    <string name="close_title">Close %1$s for %2$s?</string>
+    <string name="close_summary">%1$d lines · Qty %2$d · %3$s</string>
+    <string name="close_line">%1$s\n%2$s · Qty %3$d · %4$s</string>
+    <string name="close_promo_confirm">Close promo</string>
+    <string name="day_off_title">Mark %1$s as DAY OFF?</string>
+    <string name="day_off_body">No sales for this promo. Cash, card, and total are ₱0.00, ready to submit.</string>
+    <string name="day_off_confirm">Mark day off</string>
+    <string name="reopen_confirm">Reopen %1$s?</string>
+    <string name="err_close_lines">Add at least one item before closing.</string>
+    <string name="err_day_off_lines">Day off is only for a promo with no items.</string>
+    <string name="promo_status_blocked">This promo cannot change status.</string>
+    <string name="promo_closed">Closed %1$s</string>
+    <string name="promo_day_off_done">Marked %1$s as day off</string>
+    <string name="promo_reopened">Reopened %1$s</string>
 </resources>

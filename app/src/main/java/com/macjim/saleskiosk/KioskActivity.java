@@ -403,7 +403,9 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
         }
         if (screen.getChildFragmentManager().findFragmentByTag("date") != null
                 || screen.getChildFragmentManager().findFragmentByTag("store") != null
-                || screen.getChildFragmentManager().findFragmentByTag("promo-edit") != null) {
+                || screen.getChildFragmentManager().findFragmentByTag("promo-edit") != null
+                || screen.getChildFragmentManager().findFragmentByTag("close-promo") != null
+                || screen.getChildFragmentManager().findFragmentByTag("day-off") != null) {
             return ScanDelivery.Place.OTHER;
         }
         return ScanDelivery.Place.DSR;

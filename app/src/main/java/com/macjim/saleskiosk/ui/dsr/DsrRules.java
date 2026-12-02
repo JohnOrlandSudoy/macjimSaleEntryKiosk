@@ -5,7 +5,7 @@ import com.macjim.saleskiosk.core.Limits;
 import java.util.List;
 import java.util.Locale;
 
-/** What the daily sales list shows. Close, day off, and recon come later. */
+/** What the daily sales list shows. Recon comes later. */
 public final class DsrRules {
 
     public enum Border {

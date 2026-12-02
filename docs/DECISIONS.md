@@ -75,3 +75,9 @@ Choices made where the build spec did not name a type or a file.
 - On Daily Sales, a scan opens Add item for the armed promo and fills the barcode only. With no armed promo the code is held 10 seconds. A second scan while a barcode is already in the sheet asks "Save current item first?".
 - Lock, the master PIN, and the line editor swallow a scan. Home and the other sheets show "Scan ignored on this screen".
 - The top-bar dot turns green when an external keyboard is connected. The first accepted scan remembers that device.
+
+## Step 9
+
+- Close needs at least one line and sets CLOSED. Day off needs zero lines and sets a balanced AWAIT RECON at ₱0.00. Reopen from either returns the promo to OPEN and clears the close, day off, and recon amounts.
+- + Add item or a line on a closed promo asks before reopening. Recon and Submit are still later steps.
+- A sent or pending promo cannot be closed, reopened, or marked day off on the phone.

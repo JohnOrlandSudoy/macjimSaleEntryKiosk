@@ -21,6 +21,7 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.tabs.TabLayout;
 import com.macjim.saleskiosk.KioskActivity;
@@ -43,8 +44,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Daily sales list. Add promo, add item, and edit save. A scan opens Add item for the armed promo.
- * Close, day off, and recon do not save.
+ * Daily sales list. Add promo, add item, edit, close, reopen, and day off save.
+ * A scan opens Add item for the armed promo. Recon does not save yet.
  */
 public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSheet.Host,
         MasterPinSheet.Host {
@@ -249,48 +250,108 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
             @Override
             public void addItem(DsrSnapshot.PromoCard card) {
                 if ("CLOSED".equals(card.status) || "AWAIT_RECON".equals(card.status)) {
-                    snack(R.string.reopen_to_add);
+                    askReopen(card, getString(R.string.reopen_to_add), () -> openAdd(card));
                     return;
                 }
                 if (!card.actions.addItem || getChildFragmentManager().findFragmentByTag("add-item") != null) {
                     return;
                 }
-                arm(card.promoCode);
-                String barcode = "";
-                if (getActivity() instanceof KioskActivity) {
-                    barcode = ((KioskActivity) getActivity()).takeHeldScan();
-                }
-                AddItemSheet.create(activityDate().toString(), card.promoCode, barcode)
-                        .show(getChildFragmentManager(), "add-item");
+                openAdd(card);
             }
 
             @Override
             public void close(DsrSnapshot.PromoCard card) {
-                snack(R.string.later_status);
+                if (getChildFragmentManager().findFragmentByTag("close-promo") != null) {
+                    return;
+                }
+                ClosePromoSheet.create(activityDate().toString(), card.promoCode, card.displayName)
+                        .show(getChildFragmentManager(), "close-promo");
             }
 
             @Override
             public void dayOff(DsrSnapshot.PromoCard card) {
-                snack(R.string.later_status);
+                if (getChildFragmentManager().findFragmentByTag("day-off") != null) {
+                    return;
+                }
+                DayOffSheet.create(activityDate().toString(), card.promoCode, card.displayName)
+                        .show(getChildFragmentManager(), "day-off");
             }
 
             @Override
             public void reopen(DsrSnapshot.PromoCard card) {
-                snack(R.string.later_status);
+                askReopen(card, getString(R.string.reopen_confirm, card.displayName), null);
             }
 
             @Override
             public void line(DsrSnapshot.PromoCard card, SaleLineEntity line) {
                 if ("CLOSED".equals(card.status) || "AWAIT_RECON".equals(card.status)) {
-                    snack(R.string.reopen_to_edit);
+                    askReopen(card, getString(R.string.reopen_to_edit), () -> openLine(line));
                     return;
                 }
                 if (getChildFragmentManager().findFragmentByTag("edit-line") != null) {
                     return;
                 }
-                LineEditSheet.create(line.lineId).show(getChildFragmentManager(), "edit-line");
+                openLine(line);
             }
         });
+    }
+
+    private void openAdd(DsrSnapshot.PromoCard card) {
+        if (getChildFragmentManager().findFragmentByTag("add-item") != null) {
+            return;
+        }
+        arm(card.promoCode);
+        String barcode = "";
+        if (getActivity() instanceof KioskActivity) {
+            barcode = ((KioskActivity) getActivity()).takeHeldScan();
+        }
+        AddItemSheet.create(activityDate().toString(), card.promoCode, barcode)
+                .show(getChildFragmentManager(), "add-item");
+    }
+
+    private void openLine(SaleLineEntity line) {
+        if (line == null || getChildFragmentManager().findFragmentByTag("edit-line") != null) {
+            return;
+        }
+        LineEditSheet.create(line.lineId).show(getChildFragmentManager(), "edit-line");
+    }
+
+    private void askReopen(DsrSnapshot.PromoCard card, String message, Runnable after) {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setMessage(message)
+                .setPositiveButton(R.string.reopen_promo, (dialog, which) -> applyReopen(card, after))
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void applyReopen(DsrSnapshot.PromoCard card, Runnable after) {
+        ServiceLocator locator = ServiceLocator.get();
+        String date = activityDate().toString();
+        locator.executors().diskIO().execute(() -> {
+            PromoActions.Result result = PromoActions.reopen(
+                    locator.database(), date, card.promoCode,
+                    BusinessDates.todayManila(locator.clock()),
+                    locator.clock().nowManila().toInstant().toEpochMilli());
+            locator.executors().main().execute(() -> {
+                if (!isAdded()) {
+                    return;
+                }
+                if (result == null || !result.ok()) {
+                    snackText(PromoActions.explain(requireContext(), result, PromoActions.REOPEN));
+                    return;
+                }
+                onLinesChanged(getString(R.string.promo_reopened, card.displayName));
+                if (after != null) {
+                    after.run();
+                }
+            });
+        });
+    }
+
+    private void snackText(String message) {
+        if (getView() != null && message != null && !message.isEmpty()) {
+            Snackbar.make(getView(), message, Snackbar.LENGTH_LONG).show();
+        }
     }
 
     private void showCashiers() {
