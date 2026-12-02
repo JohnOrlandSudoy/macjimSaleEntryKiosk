@@ -34,6 +34,9 @@ public interface OutboxDao {
     @Query("SELECT COUNT(*) FROM outbox_batch WHERE state = 'NEEDS_ATTENTION'")
     int countNeedsAttention();
 
+    @Query("SELECT last_error FROM outbox_batch WHERE last_error IS NOT NULL AND last_error != '' ORDER BY created_at DESC LIMIT 1")
+    String latestError();
+
     @Query("SELECT * FROM outbox_batch ORDER BY created_at")
     LiveData<List<OutboxBatchEntity>> observeAll();
 }

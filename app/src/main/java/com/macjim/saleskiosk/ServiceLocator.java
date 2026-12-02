@@ -84,6 +84,14 @@ public final class ServiceLocator {
         return pins;
     }
 
+    /** The next {@link #api()} rebuilds from the saved base URL. */
+    public void resetApi() {
+        api = null;
+        config = null;
+        items = null;
+        pull = null;
+    }
+
     public KioskApi api() {
         if (api == null) {
             String base = "";

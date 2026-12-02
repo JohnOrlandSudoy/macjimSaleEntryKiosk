@@ -30,10 +30,13 @@ import com.macjim.saleskiosk.scanner.ScanRouter;
 import com.macjim.saleskiosk.scanner.ScannerDeviceTracker;
 import com.macjim.saleskiosk.ui.dsr.AddItemSheet;
 import com.macjim.saleskiosk.ui.dsr.DsrFragment;
+import com.macjim.saleskiosk.data.repo.DeviceSession;
 import com.macjim.saleskiosk.ui.history.HistoryFragment;
 import com.macjim.saleskiosk.ui.home.HomeFragment;
 import com.macjim.saleskiosk.ui.recon.ReconFragment;
 import com.macjim.saleskiosk.ui.report.ReportFragment;
+import com.macjim.saleskiosk.ui.settings.SettingsFragment;
+import com.macjim.saleskiosk.ui.settings.SettingsRules;
 import com.macjim.saleskiosk.ui.settings.SyncStatusFragment;
 import com.macjim.saleskiosk.ui.lock.LockFragment;
 
@@ -56,6 +59,16 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
     private String scannerDescriptor = "";
     private String heldCode;
     private long heldUntil;
+    private final Runnable settingsIdle = this::showHome;
+    private final Runnable maintenanceDone = () -> {
+        long now = System.currentTimeMillis();
+        if (ServiceLocator.get().kiosk().finishIfExpired(now)) {
+            auditMaintenance(now, "restored");
+            if (current() instanceof SettingsFragment) {
+                ((SettingsFragment) current()).onResume();
+            }
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -88,6 +101,10 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
     @Override
     protected void onResume() {
         super.onResume();
+        long now = System.currentTimeMillis();
+        if (ServiceLocator.get().kiosk().finishIfExpired(now)) {
+            auditMaintenance(now, "restored");
+        }
         if (!unlocked && !(current() instanceof LockFragment)) {
             showLock();
         }
@@ -113,6 +130,9 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
         super.onUserInteraction();
         if (idle != null) {
             idle.noteInteraction();
+        }
+        if (current() instanceof SettingsFragment) {
+            bumpSettingsIdle();
         }
     }
 
@@ -210,6 +230,48 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
                 .commit();
     }
 
+    public void showSettings() {
+        if (!unlocked) {
+            showLock();
+            return;
+        }
+        getSupportFragmentManager()
+                .beginTransaction()
+                .replace(R.id.content, new SettingsFragment())
+                .commit();
+    }
+
+    public void reloadIdle() {
+        loadIdleDurations();
+    }
+
+    public void beginMaintenance() {
+        long now = System.currentTimeMillis();
+        ServiceLocator.get().kiosk().beginMaintenance(now);
+        com.macjim.saleskiosk.kiosk.KioskManager.stopLockTask(this);
+        auditMaintenance(now, "maintenance");
+        getWindow().getDecorView().removeCallbacks(maintenanceDone);
+        getWindow().getDecorView().postDelayed(maintenanceDone, SettingsRules.MAINTENANCE_MS);
+    }
+
+    public boolean maintenanceOn() {
+        return ServiceLocator.get().kiosk().maintenanceActive(System.currentTimeMillis());
+    }
+
+    public void bumpSettingsIdle() {
+        View root = getWindow().getDecorView();
+        root.removeCallbacks(settingsIdle);
+        root.postDelayed(settingsIdle, SettingsRules.IDLE_EXIT_MS);
+    }
+
+    public void clearSettingsIdle() {
+        getWindow().getDecorView().removeCallbacks(settingsIdle);
+    }
+
+    public ScanRouter.Timing lastScanTiming() {
+        return router == null ? null : router.lastTiming();
+    }
+
     public void showSync() {
         if (!unlocked) {
             showLock();
@@ -269,6 +331,17 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
             return true;
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    private void auditMaintenance(long now, String detail) {
+        ServiceLocator locator = ServiceLocator.get();
+        locator.executors().diskIO().execute(() -> {
+            try {
+                DeviceSession.audit(locator.database(), now, "KIOSK_EXIT", detail);
+            } catch (RuntimeException ignored) {
+                // The window still ends if the audit row cannot be written.
+            }
+        });
     }
 
     private void loadIdleDurations() {
@@ -373,10 +446,26 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
         if (idle != null) {
             idle.noteScan();
         }
+        Fragment screen = current();
+        if (screen instanceof SettingsFragment) {
+            boolean busy = false;
+            for (Fragment child : screen.getChildFragmentManager().getFragments()) {
+                if (child != null && child.isVisible()) {
+                    busy = true;
+                }
+            }
+            if (busy) {
+                beep(false);
+                snack(R.string.scan_ignored);
+                return;
+            }
+            beep(true);
+            ((SettingsFragment) screen).showScan(code);
+            return;
+        }
         ScanDelivery.Place place = scanPlace();
         if (place == ScanDelivery.Place.ADD) {
             beep(true);
-            Fragment screen = current();
             if (screen == null) {
                 return;
             }

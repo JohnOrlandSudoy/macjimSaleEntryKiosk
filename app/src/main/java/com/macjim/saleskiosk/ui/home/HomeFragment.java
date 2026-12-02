@@ -18,15 +18,16 @@ import com.macjim.saleskiosk.KioskActivity;
 import com.macjim.saleskiosk.R;
 import com.macjim.saleskiosk.ServiceLocator;
 import com.macjim.saleskiosk.scanner.ScannerDot;
+import com.macjim.saleskiosk.ui.pin.MasterPinSheet;
 import com.macjim.saleskiosk.data.db.AppDatabase;
 import com.macjim.saleskiosk.data.db.SettingKeys;
 import com.macjim.saleskiosk.data.db.entity.StoreConfigEntity;
 
 /**
- * Home menu. Daily Sales, Recon, the daily PDF, History, and Sync status open their screens. Settings opens later.
+ * Home menu. Daily Sales, Recon, the daily PDF, History, Sync status, and Settings open their screens.
  * Lock returns to the system PIN.
  */
-public class HomeFragment extends Fragment {
+public class HomeFragment extends Fragment implements MasterPinSheet.Host {
 
     private TextView storeChip;
     private TextView offline;
@@ -74,12 +75,25 @@ public class HomeFragment extends Fragment {
                 ((KioskActivity) getActivity()).showSync();
             }
         });
+        view.findViewById(R.id.home_settings).setOnClickListener(v -> {
+            if (getChildFragmentManager().findFragmentByTag("master-pin") != null) {
+                return;
+            }
+            new MasterPinSheet().show(getChildFragmentManager(), "master-pin");
+        });
         view.findViewById(R.id.home_lock).setOnClickListener(v -> {
             if (getActivity() instanceof KioskActivity) {
                 ((KioskActivity) getActivity()).lock();
             }
         });
         footer.setText(HomeStatus.footer("", 0));
+    }
+
+    @Override
+    public void onMasterAccepted() {
+        if (getActivity() instanceof KioskActivity) {
+            ((KioskActivity) getActivity()).showSettings();
+        }
     }
 
     @Override

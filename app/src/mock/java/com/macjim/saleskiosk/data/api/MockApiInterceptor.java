@@ -38,7 +38,7 @@ import okio.Buffer;
 
 /**
  * Answers every kiosk endpoint from {@code assets/mock} and remembers batches in memory.
- * Settings toggles call the static methods. There is no Settings screen yet.
+ * Settings toggles call the static methods.
  */
 public final class MockApiInterceptor implements Interceptor {
 

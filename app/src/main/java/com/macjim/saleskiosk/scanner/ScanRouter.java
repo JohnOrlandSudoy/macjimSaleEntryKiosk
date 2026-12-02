@@ -164,13 +164,32 @@ public final class ScanRouter {
         }
         String code = clean(raw);
         if (code.length() >= Limits.SCAN_MIN_LEN && fastEnough(burst)) {
-            accept(code, now);
+            accept(code, now, burst);
             return;
         }
         human(raw);
     }
 
-    private void accept(String code, long now) {
+    /** Last accepted scan, including the gaps that made it count as a scan. */
+    public static final class Timing {
+        public final String code;
+        public final long avgGapMs;
+        public final long maxGapMs;
+
+        public Timing(String code, long avgGapMs, long maxGapMs) {
+            this.code = code;
+            this.avgGapMs = avgGapMs;
+            this.maxGapMs = maxGapMs;
+        }
+    }
+
+    private Timing lastTiming;
+
+    public Timing lastTiming() {
+        return lastTiming;
+    }
+
+    private void accept(String code, long now, List<Long> burst) {
         String saved = host.savedDescriptor();
         if ((saved == null || saved.isEmpty()) && !burstDescriptor.isEmpty()) {
             host.rememberDescriptor(burstDescriptor);
@@ -180,7 +199,29 @@ public final class ScanRouter {
         }
         lastCode = code;
         lastAt = now;
+        lastTiming = gaps(code, burst);
         host.onScan(code);
+    }
+
+    private static Timing gaps(String code, List<Long> burst) {
+        long sum = 0L;
+        long max = 0L;
+        int gaps = 0;
+        if (burst != null) {
+            for (int i = 1; i < burst.size(); i++) {
+                long gap = burst.get(i) - burst.get(i - 1);
+                if (gap < 0L) {
+                    gap = 0L;
+                }
+                sum += gap;
+                gaps++;
+                if (gap > max) {
+                    max = gap;
+                }
+            }
+        }
+        long avg = gaps == 0 ? 0L : sum / gaps;
+        return new Timing(code, avg, max);
     }
 
     private void human(String raw) {

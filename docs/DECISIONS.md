@@ -104,3 +104,10 @@ Choices made where the build spec did not name a type or a file.
 - History shows this week and the seven weeks before it. Online, the totals card says Dashboard and uses the history response for that week key. Offline, or when the response is for a different week, the card says On this phone.
 - The phone card is the sum of the day rows. A day with local lines uses those lines. A day with no lines uses the saved server total, so a sent promo that was never entered on this phone still shows its amount. Cash and card are the recon amounts. Clear week looks at the phone promo statuses even when the card came from the dashboard.
 - Request clear does not delete anything. An offline request stays queued and the pull sends it later. Local lines and promo days are removed only after the server says APPROVED. The day detail is a sheet so Back returns to the week list.
+
+## Step 14
+
+- Settings opens from Home after the master PIN and returns Home after two minutes with no touch. The token is stored encrypted and the screen shows only the last two characters. Register, rotate, and paste never write the token into the audit log.
+- A live or mock base URL must start with `https://`. The client already refuses anything else. Register stores the returned store code and starts a pull. Paste only stores the token.
+- Maintenance is a five-minute window. It stops lock task if one is already running, and Bluetooth or Wi-Fi settings open only during that window. It does not call `startLockTask` or fill `applyPolicies()`; that stays step 15. Remove device owner is shown only on a debug or testOnly install.
+- Mock builds show the About switches for offline, 500, 401, a 3 second delay, and reset. The live build has no switches. There are no email or Wi-Fi password fields.
