@@ -98,3 +98,9 @@ Choices made where the build spec did not name a type or a file.
 
 - The daily PDF is built from the same promo rows as the batch. Line money is recomputed, so the PDF totals match the batch totals. A day off prints as DAY OFF at ₱0.00 and its lines are left out. PRICE is the unit price, with the discount percent under it when it is not zero.
 - The file is `files/reports/DSR_<STORE>_<date>.pdf` and is replaced when generated again. The preview draws that file. Print is shown only when a print service is installed, and it asks for the master PIN. There is no share or email action.
+
+## Step 13
+
+- History shows this week and the seven weeks before it. Online, the totals card says Dashboard and uses the history response for that week key. Offline, or when the response is for a different week, the card says On this phone.
+- The phone card is the sum of the day rows. A day with local lines uses those lines. A day with no lines uses the saved server total, so a sent promo that was never entered on this phone still shows its amount. Cash and card are the recon amounts. Clear week looks at the phone promo statuses even when the card came from the dashboard.
+- Request clear does not delete anything. An offline request stays queued and the pull sends it later. Local lines and promo days are removed only after the server says APPROVED. The day detail is a sheet so Back returns to the week list.

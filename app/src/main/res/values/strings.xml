@@ -183,4 +183,21 @@
     <string name="report_generate">Generate PDF</string>
     <string name="report_print">Print</string>
     <string name="report_status">Generated from %1$d lines at %2$s</string>
+    <string name="history_title">History</string>
+    <string name="history_totals">Qty %1$d · %2$s · Cash %3$s · Card %4$s</string>
+    <string name="history_day_money">%1$s · Qty %2$d · Cash %3$s · Card %4$s</string>
+    <string name="history_unsent">Unsent</string>
+    <string name="history_empty">Nothing saved for this week.</string>
+    <string name="history_view_only">View only.</string>
+    <string name="history_open_sales">Open in Daily Sales</string>
+    <string name="clear_week">Clear week</string>
+    <string name="clear_week_body">This asks the dashboard to archive the week. Sales stay on this phone until the dashboard approves.</string>
+    <string name="clear_reason">Reason</string>
+    <string name="clear_request">Request clear</string>
+    <string name="clear_queued">Saved on phone. Will send when signal returns.</string>
+    <string name="clear_pending">Waiting for dashboard approval.</string>
+    <string name="clear_approved">Cleared</string>
+    <string name="clear_rejected">Clear was rejected</string>
+    <string name="clear_state">%1$s · %2$s</string>
+    <string name="week_unsent">Week has unsent data</string>
 </resources>

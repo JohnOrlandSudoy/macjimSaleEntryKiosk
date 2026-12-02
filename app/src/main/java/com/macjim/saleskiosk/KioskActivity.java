@@ -30,6 +30,7 @@ import com.macjim.saleskiosk.scanner.ScanRouter;
 import com.macjim.saleskiosk.scanner.ScannerDeviceTracker;
 import com.macjim.saleskiosk.ui.dsr.AddItemSheet;
 import com.macjim.saleskiosk.ui.dsr.DsrFragment;
+import com.macjim.saleskiosk.ui.history.HistoryFragment;
 import com.macjim.saleskiosk.ui.home.HomeFragment;
 import com.macjim.saleskiosk.ui.recon.ReconFragment;
 import com.macjim.saleskiosk.ui.report.ReportFragment;
@@ -184,6 +185,17 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
         getSupportFragmentManager()
                 .beginTransaction()
                 .replace(R.id.content, new DsrFragment())
+                .commit();
+    }
+
+    public void showHistory() {
+        if (!unlocked) {
+            showLock();
+            return;
+        }
+        getSupportFragmentManager()
+                .beginTransaction()
+                .replace(R.id.content, new HistoryFragment())
                 .commit();
     }
 

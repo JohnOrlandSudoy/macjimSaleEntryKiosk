@@ -21,6 +21,9 @@ public interface ClearRequestDao {
     @Query("SELECT * FROM clear_request WHERE status = 'QUEUED' ORDER BY created_at")
     List<ClearRequestEntity> queued();
 
+    @Query("SELECT * FROM clear_request WHERE week_key = :weekKey ORDER BY created_at DESC LIMIT 1")
+    ClearRequestEntity latest(String weekKey);
+
     @Query("SELECT * FROM clear_request WHERE request_id IS NOT NULL AND status IN ('QUEUED', 'PENDING_APPROVAL')")
     List<ClearRequestEntity> awaitingServer();
 }

@@ -1,10 +1,12 @@
 package com.macjim.saleskiosk.core;
 
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.IsoFields;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -49,6 +51,27 @@ public final class BusinessDates {
         int year = date.get(IsoFields.WEEK_BASED_YEAR);
         int week = date.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR);
         return String.format(Locale.US, "%d-W%02d", year, week);
+    }
+
+    /** Monday of an ISO week key such as {@code 2026-W48}. Null when the key is not that shape. */
+    public static LocalDate mondayOf(String weekKey) {
+        if (weekKey == null) {
+            return null;
+        }
+        int marker = weekKey.indexOf("-W");
+        if (marker != 4 || marker + 2 >= weekKey.length()) {
+            return null;
+        }
+        try {
+            int year = Integer.parseInt(weekKey.substring(0, marker));
+            int week = Integer.parseInt(weekKey.substring(marker + 2));
+            return LocalDate.of(year, 6, 1)
+                    .with(IsoFields.WEEK_BASED_YEAR, year)
+                    .with(IsoFields.WEEK_OF_WEEK_BASED_YEAR, week)
+                    .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /** Epoch millis as Manila local time with a numeric offset. */

@@ -135,6 +135,13 @@ public final class PullRunner {
     }
 
     private Result<String> processClears() throws IOException {
+        for (ClearRequestEntity row : database.clearRequestDao().queued()) {
+            ClearRequests.Outcome sent = ClearRequests.send(database, api, row,
+                    clock.nowManila().toInstant().toEpochMilli());
+            if ("QUEUED".equals(sent.status)) {
+                break;
+            }
+        }
         for (ClearRequestEntity row : database.clearRequestDao().awaitingServer()) {
             Response<ClearResponse> response = api.clearStatus(row.requestId).execute();
             if (response.code() == 401) {
@@ -147,19 +154,10 @@ public final class PullRunner {
             row.updatedAt = clock.nowManila().toInstant().toEpochMilli();
             database.clearRequestDao().upsert(row);
             if ("APPROVED".equals(row.status)) {
-                archive(row.weekKey);
+                ClearArchive.apply(database, row.weekKey, clock.nowManila().toInstant().toEpochMilli());
             }
         }
         return Result.ok("ok");
-    }
-
-    private void archive(String weekKey) {
-        for (BusinessDayEntity day : database.businessDayDao().forWeek(weekKey)) {
-            database.saleLineDao().deleteForDate(day.businessDate);
-            database.promoDayDao().deleteForDate(day.businessDate);
-            day.archived = true;
-            database.businessDayDao().upsert(day);
-        }
     }
 
     private Result<String> unauthorized() {
