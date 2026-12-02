@@ -31,6 +31,7 @@ import com.macjim.saleskiosk.scanner.ScannerDeviceTracker;
 import com.macjim.saleskiosk.ui.dsr.AddItemSheet;
 import com.macjim.saleskiosk.ui.dsr.DsrFragment;
 import com.macjim.saleskiosk.ui.home.HomeFragment;
+import com.macjim.saleskiosk.ui.recon.ReconFragment;
 import com.macjim.saleskiosk.ui.lock.LockFragment;
 
 import java.time.LocalDate;
@@ -181,6 +182,17 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
         getSupportFragmentManager()
                 .beginTransaction()
                 .replace(R.id.content, new DsrFragment())
+                .commit();
+    }
+
+    public void showRecon() {
+        if (!unlocked) {
+            showLock();
+            return;
+        }
+        getSupportFragmentManager()
+                .beginTransaction()
+                .replace(R.id.content, new ReconFragment())
                 .commit();
     }
 
@@ -389,6 +401,9 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
             return ScanDelivery.Place.LOCK;
         }
         Fragment screen = current();
+        if (screen instanceof ReconFragment) {
+            return ScanDelivery.Place.OTHER;
+        }
         if (!(screen instanceof DsrFragment)) {
             return ScanDelivery.Place.OTHER;
         }

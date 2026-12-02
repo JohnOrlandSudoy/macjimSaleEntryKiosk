@@ -125,6 +125,10 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
         tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
             @Override
             public void onTabSelected(TabLayout.Tab tab) {
+                if (tab.getPosition() == DsrViewModel.RECON && getActivity() instanceof KioskActivity) {
+                    ((KioskActivity) getActivity()).showRecon();
+                    return;
+                }
                 model.tab(tab.getPosition());
                 showTab();
             }

@@ -81,3 +81,8 @@ Choices made where the build spec did not name a type or a file.
 - Close needs at least one line and sets CLOSED. Day off needs zero lines and sets a balanced AWAIT RECON at ₱0.00. Reopen from either returns the promo to OPEN and clears the close, day off, and recon amounts.
 - + Add item or a line on a closed promo asks before reopening. Recon and Submit are still later steps.
 - A sent or pending promo cannot be closed, reopened, or marked day off on the phone.
+
+## Step 10
+
+- Recon lists every promo on the date that is not SENT. Cash and card are saved with Save, which moves a closed promo to AWAIT RECON even when they do not match yet. Submit stays off until every included promo is balanced, a cashier is chosen, and a live device has a token.
+- Confirm & send writes the exact batch JSON and its SHA-256 into the outbox and marks those promos PENDING. The POST itself is the next step. The gross-amount box does not block submit.

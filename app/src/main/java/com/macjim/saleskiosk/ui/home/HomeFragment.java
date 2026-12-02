@@ -54,6 +54,11 @@ public class HomeFragment extends Fragment {
                 ((KioskActivity) getActivity()).showDsr();
             }
         });
+        view.findViewById(R.id.home_recon).setOnClickListener(v -> {
+            if (getActivity() instanceof KioskActivity) {
+                ((KioskActivity) getActivity()).showRecon();
+            }
+        });
         view.findViewById(R.id.home_lock).setOnClickListener(v -> {
             if (getActivity() instanceof KioskActivity) {
                 ((KioskActivity) getActivity()).lock();

@@ -167,7 +167,7 @@ public final class DsrSnapshot {
                 dateChoices(db, clock, online));
     }
 
-    private static List<DateChoice> dateChoices(AppDatabase db, AppClock clock, boolean online) {
+    public static List<DateChoice> dateChoices(AppDatabase db, AppClock clock, boolean online) {
         List<BusinessDates.SelectableDate> days = BusinessDates.selectableDates(clock);
         String from = days.get(days.size() - 1).date.toString();
         String to = days.get(0).date.toString();

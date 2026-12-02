@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:paddingStart="@dimen/screen_padding"
+    android:paddingTop="8dp"
+    android:paddingEnd="@dimen/screen_padding"
+    android:paddingBottom="8dp">
+
+    <View
+        android:layout_width="36dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:background="@drawable/bg_handle" />
+
+    <TextView
+        android:id="@+id/recon_sheet_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:fontFamily="@font/roboto_bold"
+        android:gravity="center"
+        android:textColor="@color/text_primary"
+        android:textSize="18sp" />
+
+    <TextView
+        android:id="@+id/recon_sheet_total"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:textColor="@color/text_primary"
+        android:textSize="16sp" />
+
+    <TextView
+        android:id="@+id/recon_sheet_cash"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/min_touch"
+        android:gravity="center_vertical"
+        android:textColor="@color/text_primary"
+        android:textSize="18sp" />
+
+    <TextView
+        android:id="@+id/recon_sheet_card"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/min_touch"
+        android:gravity="center_vertical"
+        android:textColor="@color/text_primary"
+        android:textSize="18sp" />
+
+    <TextView
+        android:id="@+id/recon_sheet_fill"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/min_touch"
+        android:gravity="center_vertical"
+        android:text="@string/cash_equals_total"
+        android:textColor="@color/primary_blue"
+        android:textSize="15sp" />
+
+    <TextView
+        android:id="@+id/recon_sheet_diff"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/recon_sheet_error"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textColor="@color/red"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
+    <com.macjim.saleskiosk.ui.common.NumPadView
+        android:id="@+id/recon_pad"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="end"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/recon_sheet_cancel"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/min_touch"
+            android:gravity="center"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:text="@string/cancel"
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/recon_sheet_save"
+            style="@style/Widget.SalesKiosk.BlackButton"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/min_touch"
+            android:text="@string/save" />
+    </LinearLayout>
+</LinearLayout>

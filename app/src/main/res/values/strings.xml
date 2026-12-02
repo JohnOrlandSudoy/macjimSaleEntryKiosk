@@ -143,4 +143,31 @@
     <string name="promo_closed">Closed %1$s</string>
     <string name="promo_day_off_done">Marked %1$s as day off</string>
     <string name="promo_reopened">Reopened %1$s</string>
+    <string name="recon_title">Modules / Recon &amp; Submit</string>
+    <string name="gross_amount">GROSS AMOUNT</string>
+    <string name="promo_amount">PROMO AMOUNT %1$s / Qty %2$d</string>
+    <string name="portal_amount">PORTAL AMOUNT %1$s / Qty %2$d</string>
+    <string name="portal_amount_unknown">PORTAL AMOUNT —</string>
+    <string name="recon_row_money">Total %1$s · Cash %2$s · Card %3$s</string>
+    <string name="recon_balanced">✓</string>
+    <string name="recon_diff">Cash + Card must equal Total (diff %1$s)</string>
+    <string name="include_promo">Include</string>
+    <string name="recon_empty">No promos to reconcile for this date.</string>
+    <string name="recon_summary">TOTAL SALES SUMMARY  Total %1$s · Cash %2$s · Card %3$s</string>
+    <string name="recon_help">Close and reconcile at least one promo. Cash + Card must equal Total.</string>
+    <string name="submit_dashboard">Submit to dashboard</string>
+    <string name="close_promo_first">Close this promo first</string>
+    <string name="recon_sheet_title">Reconcile — %1$s</string>
+    <string name="recon_total">Total %1$s</string>
+    <string name="recon_cash">Cash %1$s</string>
+    <string name="recon_card">Card %1$s</string>
+    <string name="cash_equals_total">Cash = Total</string>
+    <string name="submit_review_title">Review pending batch</string>
+    <string name="submit_promo">%1$s · Qty %2$d · %3$s · Cash %4$s · Card %5$s</string>
+    <string name="submit_day_off">%1$s — DAY OFF — ₱0.00</string>
+    <string name="submit_totals">%1$d lines · Qty %2$d · %3$s · Cash %4$s · Card %5$s</string>
+    <string name="submit_unknown">%1$d item(s) are not in the item list.</string>
+    <string name="confirm_send">Confirm &amp; send</string>
+    <string name="submit_sending">Saved on phone. Sending…</string>
+    <string name="submit_offline">Saved on phone. Will send when signal returns.</string>
 </resources>
