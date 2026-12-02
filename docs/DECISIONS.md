@@ -86,3 +86,10 @@ Choices made where the build spec did not name a type or a file.
 
 - Recon lists every promo on the date that is not SENT. Cash and card are saved with Save, which moves a closed promo to AWAIT RECON even when they do not match yet. Submit stays off until every included promo is balanced, a cashier is chosen, and a live device has a token.
 - Confirm & send writes the exact batch JSON and its SHA-256 into the outbox and marks those promos PENDING. The POST itself is the next step. The gross-amount box does not block submit.
+
+## Step 11
+
+- The push sends the stored JSON and the same idempotency key. A retry never rebuilds the body. The wait is 30 seconds, doubled each time, capped at 60 minutes, with a 20 percent swing. A Retry-After header is used as given.
+- 201 and a duplicate 409 mark the batch accepted and the promos SENT. A locked 409 needs attention and follows the day status. 400, 403, 404, and 422 need attention and leave the promos PENDING until Fix. 401 stops and asks for the device to be registered again.
+- Fix deletes that outbox row. A line error returns the promo to OPEN. Any other error returns it to AWAIT RECON. The next submit gets a new key.
+- The push is not expedited. A 15-minute connected check and a network callback also run it. Sync status is opened from Home with no PIN.

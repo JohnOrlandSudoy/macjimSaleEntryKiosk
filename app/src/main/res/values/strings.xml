@@ -170,4 +170,13 @@
     <string name="confirm_send">Confirm &amp; send</string>
     <string name="submit_sending">Saved on phone. Sending…</string>
     <string name="submit_offline">Saved on phone. Will send when signal returns.</string>
+    <string name="sync_title">Modules / Sync status</string>
+    <string name="sync_auth">Device not authorised — register again (master PIN)</string>
+    <string name="sync_diff">Server total differs from this phone. The server total was kept.</string>
+    <string name="sync_empty">No batches yet.</string>
+    <string name="sync_now">Sync now</string>
+    <string name="sync_started">Sync started</string>
+    <string name="sync_fix">Fix</string>
+    <string name="sync_fix_confirm">Delete this batch and return its promos so you can correct them? The next submit uses a new key.</string>
+    <string name="sync_meta">Attempts %1$d · Next retry %2$s · Batch %3$s</string>
 </resources>

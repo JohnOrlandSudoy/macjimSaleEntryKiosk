@@ -23,7 +23,7 @@ import com.macjim.saleskiosk.data.db.SettingKeys;
 import com.macjim.saleskiosk.data.db.entity.StoreConfigEntity;
 
 /**
- * Home menu. Daily Sales opens the report. Recon, PDF, history, sync, and settings open later.
+ * Home menu. Daily Sales, Recon, and Sync status open their screens. PDF, history, and settings open later.
  * Lock returns to the system PIN.
  */
 public class HomeFragment extends Fragment {
@@ -57,6 +57,11 @@ public class HomeFragment extends Fragment {
         view.findViewById(R.id.home_recon).setOnClickListener(v -> {
             if (getActivity() instanceof KioskActivity) {
                 ((KioskActivity) getActivity()).showRecon();
+            }
+        });
+        view.findViewById(R.id.home_sync).setOnClickListener(v -> {
+            if (getActivity() instanceof KioskActivity) {
+                ((KioskActivity) getActivity()).showSync();
             }
         });
         view.findViewById(R.id.home_lock).setOnClickListener(v -> {

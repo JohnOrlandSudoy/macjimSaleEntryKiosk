@@ -14,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/** Saves one batch on the phone and leaves it queued. The POST itself is the next step. */
+/** Saves one batch on the phone and queues the push. The worker sends the stored JSON. */
 public final class BatchSubmit {
 
     public static final class Outcome {

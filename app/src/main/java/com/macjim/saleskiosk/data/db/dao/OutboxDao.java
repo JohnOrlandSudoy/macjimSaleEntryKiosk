@@ -25,6 +25,9 @@ public interface OutboxDao {
     @Query("SELECT * FROM outbox_batch WHERE state = 'QUEUED' AND next_attempt_at <= :now ORDER BY created_at ASC LIMIT 1")
     OutboxBatchEntity nextDue(long now);
 
+    @Query("UPDATE outbox_batch SET state = 'QUEUED' WHERE state = 'SENDING'")
+    void releaseSending();
+
     @Query("SELECT COUNT(*) FROM outbox_batch WHERE state IN ('QUEUED', 'SENDING')")
     int countWaiting();
 
