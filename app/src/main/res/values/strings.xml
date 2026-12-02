@@ -251,7 +251,8 @@
     <string name="settings_on">ON</string>
     <string name="settings_off">OFF</string>
     <string name="settings_maintenance">Exit kiosk for maintenance</string>
-    <string name="settings_maintenance_on">Maintenance for 5 minutes. Bluetooth and Wi-Fi can be opened. Lock task stays off until the next hardening step.</string>
+    <string name="settings_maintenance_on">Maintenance for 5 minutes. Bluetooth and Wi-Fi can be opened. Lock task returns when the 5 minutes end.</string>
+    <string name="settings_pinning_banner">Kiosk: screen pinning only — not fully locked. Settings › Security › Other security settings › Pin windows, with Ask for PIN before unpinning.</string>
     <string name="settings_bluetooth">Open Bluetooth settings</string>
     <string name="settings_wifi">Open Wi-Fi settings</string>
     <string name="settings_remove_owner">Remove device owner</string>

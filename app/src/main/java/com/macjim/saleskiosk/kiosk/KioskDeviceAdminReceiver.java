@@ -4,14 +4,12 @@ import android.app.admin.DeviceAdminReceiver;
 import android.content.Context;
 import android.content.Intent;
 
-/**
- * Device-admin entry point. Lock-task policies are applied later, in step 15.
- * Enabling this receiver does not lock the phone by itself.
- */
+/** Device-admin entry point. Policies apply when this app becomes device owner. */
 public class KioskDeviceAdminReceiver extends DeviceAdminReceiver {
 
     @Override
     public void onEnabled(Context context, Intent intent) {
+        new KioskManager(context).applyPolicies();
     }
 
     @Override

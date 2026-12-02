@@ -111,3 +111,9 @@ Choices made where the build spec did not name a type or a file.
 - A live or mock base URL must start with `https://`. The client already refuses anything else. Register stores the returned store code and starts a pull. Paste only stores the token.
 - Maintenance is a five-minute window. It stops lock task if one is already running, and Bluetooth or Wi-Fi settings open only during that window. It does not call `startLockTask` or fill `applyPolicies()`; that stays step 15. Remove device owner is shown only on a debug or testOnly install.
 - Mock builds show the About switches for offline, 500, 401, a 3 second delay, and reset. The live build has no switches. There are no email or Wi-Fi password fields.
+
+## Step 15
+
+- `applyPolicies()` runs only when this app is device owner. `DISALLOW_FACTORY_RESET` is left off so a production device can still be cleared by a factory reset.
+- `startLockTask()` runs on resume when maintenance is off, lock task is off, and the keyguard is not showing. Without device owner that call is Android screen pinning, and Settings shows the red pinning banner.
+- Maintenance allow-lists `com.android.settings`, stops lock task, and starts it again when the five minutes end. A debug or testOnly install can remove device owner. A release install cannot, and the setup doc says to factory reset.

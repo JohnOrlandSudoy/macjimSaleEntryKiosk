@@ -74,6 +74,16 @@
             android:padding="@dimen/screen_padding">
 
             <TextView
+                android:id="@+id/settings_pinning"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:fontFamily="@font/roboto_medium"
+                android:text="@string/settings_pinning_banner"
+                android:textColor="@color/red"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/settings_pin_hint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

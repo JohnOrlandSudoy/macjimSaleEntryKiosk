@@ -33,6 +33,7 @@ import com.macjim.saleskiosk.data.db.entity.StoreConfigEntity;
 import com.macjim.saleskiosk.data.repo.DeviceSession;
 import com.macjim.saleskiosk.kiosk.IdleController;
 import com.macjim.saleskiosk.kiosk.KioskManager;
+import com.macjim.saleskiosk.kiosk.LockTaskGate;
 import com.macjim.saleskiosk.scanner.ScanRouter;
 import com.macjim.saleskiosk.scanner.ScannerDot;
 import com.macjim.saleskiosk.sync.SyncScheduler;
@@ -50,6 +51,7 @@ public class SettingsFragment extends Fragment {
 
     private TextView offline;
     private TextView pinHint;
+    private TextView pinning;
     private TextView storeBody;
     private TextView url;
     private TextView token;
@@ -84,6 +86,7 @@ public class SettingsFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         offline = view.findViewById(R.id.offline_label);
         pinHint = view.findViewById(R.id.settings_pin_hint);
+        pinning = view.findViewById(R.id.settings_pinning);
         storeBody = view.findViewById(R.id.settings_store_body);
         url = view.findViewById(R.id.settings_url);
         token = view.findViewById(R.id.settings_token);
@@ -308,7 +311,9 @@ public class SettingsFragment extends Fragment {
             return;
         }
         KioskActivity activity = (KioskActivity) getActivity();
-        boolean owner = ServiceLocator.get().kiosk().isDeviceOwner();
+        com.macjim.saleskiosk.kiosk.KioskManager kiosk = ServiceLocator.get().kiosk();
+        boolean owner = kiosk.isDeviceOwner();
+        pinning.setVisibility(LockTaskGate.fullLock(owner, kiosk.lockTaskPermitted()) ? View.GONE : View.VISIBLE);
         boolean lockTask = KioskManager.lockTaskOn(activity);
         boolean maintenance = activity.maintenanceOn();
         kioskBody.setText(getString(R.string.settings_kiosk_body,

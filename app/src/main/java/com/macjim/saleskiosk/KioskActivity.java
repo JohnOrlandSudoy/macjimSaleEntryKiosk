@@ -1,5 +1,6 @@
 package com.macjim.saleskiosk;
 
+import android.app.KeyguardManager;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.media.AudioManager;
@@ -16,6 +17,9 @@ import android.widget.EditText;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.LiveData;
 
@@ -25,6 +29,8 @@ import com.macjim.saleskiosk.data.db.AppDatabase;
 import com.macjim.saleskiosk.data.db.SettingKeys;
 import com.macjim.saleskiosk.data.db.entity.SettingEntity;
 import com.macjim.saleskiosk.kiosk.IdleController;
+import com.macjim.saleskiosk.kiosk.KioskManager;
+import com.macjim.saleskiosk.kiosk.LockTaskGate;
 import com.macjim.saleskiosk.scanner.ScanDelivery;
 import com.macjim.saleskiosk.scanner.ScanRouter;
 import com.macjim.saleskiosk.scanner.ScannerDeviceTracker;
@@ -44,7 +50,7 @@ import java.time.LocalDate;
 
 /**
  * Single activity. Starts locked. Back never finishes the activity.
- * Lock-task policies and startLockTask() stay off until step 15.
+ * Device owner enters lock task. Without it, startLockTask is screen pinning.
  */
 public class KioskActivity extends AppCompatActivity implements IdleController.Callbacks {
 
@@ -64,6 +70,7 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
         long now = System.currentTimeMillis();
         if (ServiceLocator.get().kiosk().finishIfExpired(now)) {
             auditMaintenance(now, "restored");
+            maybeStartLockTask();
             if (current() instanceof SettingsFragment) {
                 ((SettingsFragment) current()).onResume();
             }
@@ -74,6 +81,7 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_kiosk);
+        applyImmersive();
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
@@ -102,9 +110,11 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
     protected void onResume() {
         super.onResume();
         long now = System.currentTimeMillis();
+        applyImmersive();
         if (ServiceLocator.get().kiosk().finishIfExpired(now)) {
             auditMaintenance(now, "restored");
         }
+        maybeStartLockTask();
         if (!unlocked && !(current() instanceof LockFragment)) {
             showLock();
         }
@@ -248,7 +258,7 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
     public void beginMaintenance() {
         long now = System.currentTimeMillis();
         ServiceLocator.get().kiosk().beginMaintenance(now);
-        com.macjim.saleskiosk.kiosk.KioskManager.stopLockTask(this);
+        KioskManager.stopLockTask(this);
         auditMaintenance(now, "maintenance");
         getWindow().getDecorView().removeCallbacks(maintenanceDone);
         getWindow().getDecorView().postDelayed(maintenanceDone, SettingsRules.MAINTENANCE_MS);
@@ -331,6 +341,40 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
             return true;
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            applyImmersive();
+        }
+    }
+
+    private void applyImmersive() {
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(
+                getWindow(), getWindow().getDecorView());
+        controller.hide(WindowInsetsCompat.Type.systemBars());
+        controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+    }
+
+    /** Full lock task when this package is allow-listed. Otherwise Android offers screen pinning. */
+    private void maybeStartLockTask() {
+        KeyguardManager keyguard = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        boolean showing = keyguard != null && keyguard.isKeyguardLocked();
+        KioskManager kiosk = ServiceLocator.get().kiosk();
+        boolean start = LockTaskGate.shouldStart(
+                kiosk.maintenanceActive(System.currentTimeMillis()),
+                KioskManager.lockTaskOn(this),
+                showing);
+        if (!start) {
+            return;
+        }
+        try {
+            startLockTask();
+        } catch (IllegalArgumentException | IllegalStateException ignored) {
+            // The activity is not in front, or this device rejected lock task.
+        }
     }
 
     private void auditMaintenance(long now, String detail) {

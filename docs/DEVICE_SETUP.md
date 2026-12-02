@@ -1,8 +1,10 @@
-# Device setup (draft)
+# Device setup
 
-This is the step 4 draft. Lock-task policies, `startLockTask()`, immersive system bars, and the maintenance exit are **step 15**. They are not active. `KioskManager.applyPolicies()` is empty on purpose, so a development phone is not pinned or locked by this build.
+Lock task is on. With a device owner, Home, Recents, and the status bar stay inside this app. Without a device owner, Android offers screen pinning instead. Back never leaves the app.
 
-Do not run `adb shell dpm set-device-owner` on a phone you still need for other work. On a release build, device owner can only be cleared by a factory reset. Debug installs from Android Studio are usually `testOnly`, and those can be cleared with the adb command below.
+Do not set device owner on a phone you still use for other work. On a release APK, device owner can only be cleared by a factory reset. A debug install from Android Studio is `testOnly`, and that one can be cleared with adb or Settings › Remove device owner. Do not ship `android:testOnly="true"` on a release build.
+
+`DISALLOW_FACTORY_RESET` is not applied. Turning it on would block the factory-reset exit that a production device needs.
 
 ## Eyoyo scanner
 
@@ -15,28 +17,48 @@ Use the programming barcodes in the Eyoyo manual:
 - Batch / inventory mode off
 - Beep on
 
-Pair it in the phone's Bluetooth settings. The Maintenance screen that will own pairing is not in this build. On a Samsung phone, open Samsung Keyboard settings and turn **Show on-screen keyboard** on while a physical keyboard is connected. That is only for text fields such as search and Customer Info. Price, qty, cash, card, and PIN stay on the in-app pad.
+Pair it from Settings › Exit kiosk for maintenance › Open Bluetooth settings. That window lasts 5 minutes, then lock task returns. On a Samsung phone, open Samsung Keyboard settings and turn **Show on-screen keyboard** on while a physical keyboard is connected. That is only for text fields such as search and Customer Info. Price, qty, cash, card, and PIN stay on the in-app pad.
 
 The first scan that the app accepts is remembered as this phone's scanner. The grey dot beside the store chip turns green while that scanner (or any external keyboard, before one is remembered) is connected. USB OTG uses the same path. The emulator has no Eyoyo, so the dot stays grey there.
 
-## What this build already does
-
-- The app is a portrait activity with `lockTaskMode="if_whitelisted"` and `launchMode="singleTask"`.
-- It is also a Home candidate (`MAIN` / `HOME` / `DEFAULT`). If Android shows a Home-app chooser, pick the emulator launcher and **Always** until step 15. Choosing this app as Home only brings it forward; it does not hide the status bar.
-- `KioskDeviceAdminReceiver` is declared. It does not apply restrictions when enabled.
-- While the app is open, the screen stays on when the phone is plugged in, and the flag is removed when it is unplugged.
-- After 60 seconds with no touch, the screen dims to 5% brightness. A touch restores it.
-- After 300 seconds with no touch, an unlocked screen returns to SYSTEM LOCKED. Those two times are `dim_after_sec` and `lock_after_sec` in the local database. A scan counts as a touch.
-
-- `BootReceiver` tries to open the app after boot. Android often blocks that background start. Becoming the default Home app, in step 15, is the reliable path.
-
-## Later, on the Galaxy A07 (step 15)
+## Galaxy A07
 
 1. Factory reset the phone. During setup, skip Google and Samsung account sign-in. Device owner cannot be set while any account exists. Connect Wi-Fi.
 2. Enable Developer options, then USB debugging.
-3. Install the APK. Use `adb install` of the `live` debug APK while developing, or `app-live-release.apk` on a production device.
+3. Install the debug APK while developing, or `app-live-release.apk` on a production device.
 4. `adb shell dpm set-device-owner com.macjim.saleskiosk/.kiosk.KioskDeviceAdminReceiver`
-5. Open the app. Settings will show "Device owner: YES" once that screen exists.
-6. To undo on a debug / `testOnly` build: Settings › Maintenance › Remove device owner, or `adb shell dpm remove-active-admin com.macjim.saleskiosk/.kiosk.KioskDeviceAdminReceiver`. A release APK is not `testOnly`. Those commands fail, and clearing device owner takes a factory reset. Do not ship `android:testOnly="true"` on release.
+5. Open the app. Settings shows **Device owner: YES**. The red pinning banner is hidden.
+6. To undo a debug / `testOnly` install: Settings › Maintenance › Remove device owner, or `adb shell dpm remove-active-admin com.macjim.saleskiosk/.kiosk.KioskDeviceAdminReceiver`. A release APK is not `testOnly`. Those commands fail. Clear device owner with a factory reset. You cannot just uninstall the app.
 
-Screen pinning (no device owner) needs Settings › Security › Other security settings › Pin windows, with "Ask for PIN before unpinning". That fallback is also step 15. This build does not call `startLockTask()`, so the emulator will not show a pinning dialog.
+## Emulator (Galaxy_A07)
+
+Use a debug APK. The emulator must have no Google account. `adb` is not on PATH on this PC.
+
+Install, from `C:\Users\ADMIN\AndroidStudioProjects\MacjimKioskSaleEntry`:
+
+```
+& "C:\Users\ADMIN\AppData\Local\Android\Sdk\platform-tools\adb.exe" install -r app\build\outputs\apk\mock\debug\app-mock-debug.apk
+```
+
+Set device owner:
+
+```
+& "C:\Users\ADMIN\AppData\Local\Android\Sdk\platform-tools\adb.exe" shell dpm set-device-owner com.macjim.saleskiosk/.kiosk.KioskDeviceAdminReceiver
+```
+
+Remove it again (debug / `testOnly` only):
+
+```
+& "C:\Users\ADMIN\AppData\Local\Android\Sdk\platform-tools\adb.exe" shell dpm remove-active-admin com.macjim.saleskiosk/.kiosk.KioskDeviceAdminReceiver
+```
+
+If set-device-owner says an account already exists, wipe the AVD and skip the Google sign-in. A release APK on the emulator follows the same factory-reset rule as the phone.
+
+## What the app does
+
+- `applyPolicies()` allow-lists only this package, sets lock-task features to none, disables the status bar and keyguard, sets this activity as the persistent Home, keeps the screen on while plugged in, and blocks safe boot and adding a user.
+- `startLockTask()` runs when lock task is off, maintenance is off, and the keyguard is not showing. If the package is allow-listed this is full lock task. If it is not, Android asks to pin the screen.
+- System bars are immersive and can be shown briefly by a swipe.
+- Maintenance stops lock task for 5 minutes and, when this app is device owner, also allow-lists `com.android.settings`. When the 5 minutes end, the policies return and lock task starts again.
+- Without a device owner, Settings shows: **Kiosk: screen pinning only — not fully locked.** Turn on Settings › Security › Other security settings › Pin windows, with Ask for PIN before unpinning.
+- The screen stays on while charging, dims after 60 seconds idle, and returns to the system PIN after 300 seconds. `BootReceiver` still starts the activity after boot. Persistent Home is the path that survives reboot.
