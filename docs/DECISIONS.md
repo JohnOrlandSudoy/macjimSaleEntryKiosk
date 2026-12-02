@@ -93,3 +93,8 @@ Choices made where the build spec did not name a type or a file.
 - 201 and a duplicate 409 mark the batch accepted and the promos SENT. A locked 409 needs attention and follows the day status. 400, 403, 404, and 422 need attention and leave the promos PENDING until Fix. 401 stops and asks for the device to be registered again.
 - Fix deletes that outbox row. A line error returns the promo to OPEN. Any other error returns it to AWAIT RECON. The next submit gets a new key.
 - The push is not expedited. A 15-minute connected check and a network callback also run it. Sync status is opened from Home with no PIN.
+
+## Step 12
+
+- The daily PDF is built from the same promo rows as the batch. Line money is recomputed, so the PDF totals match the batch totals. A day off prints as DAY OFF at ₱0.00 and its lines are left out. PRICE is the unit price, with the discount percent under it when it is not zero.
+- The file is `files/reports/DSR_<STORE>_<date>.pdf` and is replaced when generated again. The preview draws that file. Print is shown only when a print service is installed, and it asks for the master PIN. There is no share or email action.

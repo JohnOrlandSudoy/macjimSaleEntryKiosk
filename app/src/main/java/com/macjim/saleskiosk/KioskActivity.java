@@ -32,6 +32,7 @@ import com.macjim.saleskiosk.ui.dsr.AddItemSheet;
 import com.macjim.saleskiosk.ui.dsr.DsrFragment;
 import com.macjim.saleskiosk.ui.home.HomeFragment;
 import com.macjim.saleskiosk.ui.recon.ReconFragment;
+import com.macjim.saleskiosk.ui.report.ReportFragment;
 import com.macjim.saleskiosk.ui.settings.SyncStatusFragment;
 import com.macjim.saleskiosk.ui.lock.LockFragment;
 
@@ -183,6 +184,17 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
         getSupportFragmentManager()
                 .beginTransaction()
                 .replace(R.id.content, new DsrFragment())
+                .commit();
+    }
+
+    public void showReport() {
+        if (!unlocked) {
+            showLock();
+            return;
+        }
+        getSupportFragmentManager()
+                .beginTransaction()
+                .replace(R.id.content, new ReportFragment())
                 .commit();
     }
 

@@ -179,4 +179,8 @@
     <string name="sync_fix">Fix</string>
     <string name="sync_fix_confirm">Delete this batch and return its promos so you can correct them? The next submit uses a new key.</string>
     <string name="sync_meta">Attempts %1$d · Next retry %2$s · Batch %3$s</string>
+    <string name="report_title">Daily Sales &amp; Transaction Log</string>
+    <string name="report_generate">Generate PDF</string>
+    <string name="report_print">Print</string>
+    <string name="report_status">Generated from %1$d lines at %2$s</string>
 </resources>
