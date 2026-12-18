@@ -30,12 +30,12 @@ public final class BusinessDates {
         return clock.nowManila().withZoneSameInstant(MANILA).toLocalDate();
     }
 
-    /** Today first, then the previous 7 days. Eight dates. English labels. */
+    /** Today first, then each day back through two calendar months. English labels. */
     public static List<SelectableDate> selectableDates(AppClock clock) {
         LocalDate today = todayManila(clock);
-        List<SelectableDate> dates = new ArrayList<>(8);
-        for (int i = 0; i < 8; i++) {
-            LocalDate date = today.minusDays(i);
+        LocalDate earliest = today.minusMonths(2);
+        List<SelectableDate> dates = new ArrayList<>();
+        for (LocalDate date = today; !date.isBefore(earliest); date = date.minusDays(1)) {
             dates.add(new SelectableDate(date, date.format(LABEL)));
         }
         return dates;

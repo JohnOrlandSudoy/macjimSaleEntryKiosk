@@ -135,6 +135,12 @@
     <string name="close_summary">%1$d lines · Qty %2$d · %3$s</string>
     <string name="close_line">%1$s\n%2$s · Qty %3$d · %4$s</string>
     <string name="close_promo_confirm">Close promo</string>
+    <string name="close_system_total">System total</string>
+    <string name="close_manual_total">Manual total (type to match)</string>
+    <string name="close_total_mismatch">Manual total must match system total.</string>
+    <string name="date_type_label">Or type date</string>
+    <string name="date_type_hint">YYYY-MM-DD</string>
+    <string name="date_type_invalid">Date must be today or up to two months back.</string>
     <string name="day_off_title">Mark %1$s as DAY OFF?</string>
     <string name="day_off_body">No sales for this promo. Cash, card, and total are ₱0.00, ready to submit.</string>
     <string name="day_off_confirm">Mark day off</string>

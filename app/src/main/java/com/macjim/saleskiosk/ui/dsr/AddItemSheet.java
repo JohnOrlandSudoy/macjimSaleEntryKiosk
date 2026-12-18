@@ -2,8 +2,6 @@ package com.macjim.saleskiosk.ui.dsr;
 
 import android.app.Dialog;
 import android.content.Context;
-import android.net.ConnectivityManager;
-import android.net.Network;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -20,7 +18,6 @@ import com.macjim.saleskiosk.R;
 import com.macjim.saleskiosk.ServiceLocator;
 import com.macjim.saleskiosk.core.BusinessDates;
 import com.macjim.saleskiosk.data.LockedException;
-import com.macjim.saleskiosk.data.db.entity.BrandEntity;
 import com.macjim.saleskiosk.data.db.entity.SaleLineEntity;
 import com.macjim.saleskiosk.scanner.ScanListener;
 import com.macjim.saleskiosk.ui.common.BaseSheet;
@@ -51,7 +48,6 @@ public class AddItemSheet extends BaseSheet implements ScanListener {
     }
 
     private LineSheetController ui;
-    private final LineSearch search = new LineSearch();
     private String date = "";
     private String promo = "";
     private boolean saving;
@@ -76,11 +72,6 @@ public class AddItemSheet extends BaseSheet implements ScanListener {
             @Override
             public void onChanged() {
                 markUnsaved();
-            }
-
-            @Override
-            public void onSearch() {
-                search.query(ui, online());
             }
 
             @Override
@@ -163,24 +154,24 @@ public class AddItemSheet extends BaseSheet implements ScanListener {
                 Bundle args = getArguments();
                 String scanned = args == null ? "" : args.getString(ARG_CODE, "");
                 boolean fromScan = scanned != null && !scanned.isEmpty();
-                if (!fromScan && brandExists(ready, ready.defaultBrand)) {
-                    form.brandCode = ready.defaultBrand;
-                }
                 if (fromScan) {
                     form.entryMethod = "SCAN";
                     form.barcode = scanned;
+                    form.qty.setValue(1);
                 }
                 boolean locked = ready.readOnly();
                 ui.bind(form, ready, locked, false);
                 ui.setTitle(getString(R.string.add_item_title, ready.displayName));
-                ui.focusBarcode();
+                if (fromScan) {
+                    ui.showScanned(scanned);
+                } else {
+                    ui.focusBarcode();
+                }
                 String waiting = pendingCode;
                 pendingCode = null;
                 if (waiting != null && !waiting.isEmpty()
                         && !waiting.equals(ui.barcodeText().trim())) {
                     onScan(waiting);
-                } else if (!ui.barcodeText().trim().isEmpty()) {
-                    search.query(ui, online());
                 }
             });
         });
@@ -276,7 +267,6 @@ public class AddItemSheet extends BaseSheet implements ScanListener {
     private void applyScan(String code) {
         ui.showScanned(code);
         markUnsaved();
-        search.query(ui, online());
     }
 
     private void discardFor(String code) {
@@ -284,24 +274,10 @@ public class AddItemSheet extends BaseSheet implements ScanListener {
         if (form == null) {
             return;
         }
-        form.itemId = null;
-        form.itemName = "";
-        form.stockNo = "";
-        form.categoryCode = "";
-        form.categoryName = "";
-        form.categoryText = "";
-        form.otherCategory = false;
-        form.systemPriceCents = null;
         form.price.clear();
-        form.customerStatus = "";
-        form.customerProfile = "";
         form.entryMethod = "SCAN";
-        form.barcode = code;
-        form.qty.setValue(1);
-        ui.rebind();
-        ui.focusBarcode();
+        ui.showScanned(code);
         markUnsaved();
-        search.query(ui, online());
     }
 
     private void tell(String message) {
@@ -321,25 +297,6 @@ public class AddItemSheet extends BaseSheet implements ScanListener {
         if (getActivity() instanceof KioskActivity) {
             ((KioskActivity) getActivity()).clearUnsavedEntry();
         }
-    }
-
-    private boolean online() {
-        ConnectivityManager connectivity = (ConnectivityManager)
-                requireContext().getSystemService(Context.CONNECTIVITY_SERVICE);
-        Network network = connectivity == null ? null : connectivity.getActiveNetwork();
-        return network != null;
-    }
-
-    private static boolean brandExists(LineContext ctx, String code) {
-        if (code == null || code.isEmpty()) {
-            return false;
-        }
-        for (BrandEntity brand : ctx.brands) {
-            if (code.equals(brand.brandCode)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static int defaultDiscount(int[] options) {

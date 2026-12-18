@@ -98,6 +98,10 @@ public final class ReconSnapshot {
                 if ("SENT".equals(row.day.status)) {
                     continue;
                 }
+                if (!"CLOSED".equals(row.day.status) || row.day.dayOff || row.lineCount < 1) {
+                    continue;
+                }
+                long rowTotal = row.day.manualTotalCents != null ? row.day.manualTotalCents : money.cents;
                 PromoEntity promo = promos.get(row.day.promoCode);
                 rows.add(new Row(
                         row.day.promoCode,
@@ -106,7 +110,7 @@ public final class ReconSnapshot {
                         row.day.dayOff,
                         row.lineCount,
                         money.qty,
-                        money.cents,
+                        rowTotal,
                         row.day.reconCashCents,
                         row.day.reconCardCents));
             }

@@ -65,7 +65,7 @@ public class DsrRulesTest {
         assertFalse(empty.close);
         Actions closed = DsrRules.actions("CLOSED", 1);
         assertTrue(closed.addItem);
-        assertTrue(closed.reopen);
+        assertFalse(closed.reopen);
     }
 
     @Test

@@ -17,12 +17,13 @@ import com.macjim.saleskiosk.core.BusinessDates;
 import com.macjim.saleskiosk.core.Money;
 import com.macjim.saleskiosk.data.db.entity.SaleLineEntity;
 import com.macjim.saleskiosk.ui.common.BaseSheet;
+import com.macjim.saleskiosk.ui.common.NumPadView;
 
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
 
-/** Confirms closing one promo that already has lines. */
+/** Confirms closing one promo that already has lines. Manual total must match system net. */
 public class ClosePromoSheet extends BaseSheet {
 
     private static final String ARG_DATE = "date";
@@ -44,8 +45,13 @@ public class ClosePromoSheet extends BaseSheet {
     private String name = "";
     private TextView summary;
     private LinearLayout lines;
+    private TextView systemTotal;
+    private TextView manualAmount;
+    private TextView manualError;
     private TextView error;
     private View done;
+    private final LineForm.PriceDigits manual = new LineForm.PriceDigits();
+    private long systemNet;
     private boolean saving;
 
     @Nullable
@@ -68,10 +74,33 @@ public class ClosePromoSheet extends BaseSheet {
         title.setText(getString(R.string.close_title, name, label));
         summary = view.findViewById(R.id.close_summary);
         lines = view.findViewById(R.id.close_lines);
+        systemTotal = view.findViewById(R.id.close_system_total);
+        manualAmount = view.findViewById(R.id.close_manual_amount);
+        manualError = view.findViewById(R.id.close_manual_error);
         error = view.findViewById(R.id.close_error);
         done = view.findViewById(R.id.close_done);
         view.findViewById(R.id.close_cancel).setOnClickListener(v -> dismiss());
         done.setOnClickListener(v -> save());
+        NumPadView pad = view.findViewById(R.id.close_pad);
+        pad.setListener(new NumPadView.Listener() {
+            @Override
+            public void onDigit(char digit) {
+                manual.digit(digit);
+                paintManual();
+            }
+
+            @Override
+            public void onClear() {
+                manual.clear();
+                paintManual();
+            }
+
+            @Override
+            public void onBackspace() {
+                manual.backspace();
+                paintManual();
+            }
+        });
         load();
     }
 
@@ -101,18 +130,36 @@ public class ClosePromoSheet extends BaseSheet {
             net += line.lineTotalCents;
             qty += line.qty;
             TextView row = new TextView(requireContext());
-            String stock = line.stockNo == null || line.stockNo.isEmpty() ? line.barcode : line.stockNo;
-            row.setText(getString(R.string.close_line, stock,
+            String label = line.barcode == null || line.barcode.isEmpty() ? "" : line.barcode;
+            row.setText(getString(R.string.close_line, label,
                     line.itemName == null ? "" : line.itemName, line.qty, Money.toDisplay(line.lineTotalCents)));
             row.setTextColor(requireContext().getColor(R.color.text_primary));
             row.setPadding(0, 12, 0, 12);
             lines.addView(row);
         }
+        systemNet = net;
         summary.setText(getString(R.string.close_summary, rows.size(), qty, Money.toDisplay(net)));
+        systemTotal.setText(Money.toDisplay(net));
+        paintManual();
+    }
+
+    private void paintManual() {
+        if (manualAmount == null) {
+            return;
+        }
+        Long cents = manual.cents();
+        manualAmount.setText(cents == null ? getString(R.string.store_empty) : Money.toDisplay(cents));
+        boolean match = cents != null && cents == systemNet;
+        manualError.setVisibility(cents != null && !match ? View.VISIBLE : View.GONE);
     }
 
     private void save() {
         if (saving) {
+            return;
+        }
+        Long cents = manual.cents();
+        if (cents == null || cents != systemNet) {
+            manualError.setVisibility(View.VISIBLE);
             return;
         }
         saving = true;
@@ -122,7 +169,8 @@ public class ClosePromoSheet extends BaseSheet {
             PromoActions.Result result = PromoActions.close(
                     locator.database(), date, promo,
                     BusinessDates.todayManila(locator.clock()),
-                    locator.clock().nowManila().toInstant().toEpochMilli());
+                    locator.clock().nowManila().toInstant().toEpochMilli(),
+                    cents);
             locator.executors().main().execute(() -> finished(result));
         });
     }

@@ -41,23 +41,6 @@
         android:textSize="18sp" />
 
     <TextView
-        android:id="@+id/recon_sheet_card"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/min_touch"
-        android:gravity="center_vertical"
-        android:textColor="@color/text_primary"
-        android:textSize="18sp" />
-
-    <TextView
-        android:id="@+id/recon_sheet_fill"
-        android:layout_width="wrap_content"
-        android:layout_height="@dimen/min_touch"
-        android:gravity="center_vertical"
-        android:text="@string/cash_equals_total"
-        android:textColor="@color/primary_blue"
-        android:textSize="15sp" />
-
-    <TextView
         android:id="@+id/recon_sheet_diff"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

@@ -4,6 +4,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -11,15 +12,18 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.macjim.saleskiosk.R;
+import com.macjim.saleskiosk.core.BusinessDates;
+import com.macjim.saleskiosk.core.Limits;
 import com.macjim.saleskiosk.core.Money;
 import com.macjim.saleskiosk.ui.common.BadgeKind;
 import com.macjim.saleskiosk.ui.common.BadgeView;
 import com.macjim.saleskiosk.ui.common.BaseSheet;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 
-/** Eight business days. Done applies the highlighted row. */
+/** Selectable business days or type YYYY-MM-DD. */
 public class DatePickSheet extends BaseSheet {
 
     public interface Host {
@@ -53,6 +57,11 @@ public class DatePickSheet extends BaseSheet {
         TextView title = view.findViewById(R.id.date_title);
         String code = host.storeCode();
         title.setText(getString(R.string.pick_date, code == null || code.isEmpty() ? "—" : code));
+        EditText typeField = view.findViewById(R.id.date_type);
+        TextView typeError = view.findViewById(R.id.date_type_error);
+        if (selected != null) {
+            typeField.setText(selected.toString());
+        }
         LinearLayout rows = view.findViewById(R.id.date_rows);
         List<DsrSnapshot.DateChoice> choices = host.dateChoices();
         if (choices != null) {
@@ -71,6 +80,8 @@ public class DatePickSheet extends BaseSheet {
                 paint(row, choice.date.equals(selected));
                 row.setOnClickListener(v -> {
                     selected = choice.date;
+                    typeField.setText(selected.toString());
+                    typeError.setVisibility(View.GONE);
                     for (int i = 0; i < rows.getChildCount(); i++) {
                         View child = rows.getChildAt(i);
                         Object tag = child.getTag();
@@ -87,11 +98,31 @@ public class DatePickSheet extends BaseSheet {
         ((BadgeView) view.findViewById(R.id.legend_matching)).setKind(BadgeKind.FOR_MATCHING);
         ((BadgeView) view.findViewById(R.id.legend_forced)).setKind(BadgeKind.FORCED_MATCHED);
         view.findViewById(R.id.date_done).setOnClickListener(v -> {
-            if (selected != null) {
-                host.onDateChosen(selected);
+            LocalDate typed = resolveTyped(typeField.getText().toString(), host);
+            if (typed == null) {
+                typeError.setVisibility(View.VISIBLE);
+                return;
             }
+            host.onDateChosen(typed);
             dismiss();
         });
+    }
+
+    private LocalDate resolveTyped(String text, Host host) {
+        LocalDate today = BusinessDates.todayManila(com.macjim.saleskiosk.ServiceLocator.get().clock());
+        String trimmed = text == null ? "" : text.trim();
+        if (!trimmed.isEmpty()) {
+            try {
+                LocalDate parsed = LocalDate.parse(trimmed);
+                if (Limits.dateEditable(parsed, today)) {
+                    return parsed;
+                }
+                return null;
+            } catch (DateTimeParseException e) {
+                return null;
+            }
+        }
+        return selected;
     }
 
     private static void paint(View row, boolean selected) {

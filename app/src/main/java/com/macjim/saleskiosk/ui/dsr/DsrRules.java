@@ -53,7 +53,7 @@ public final class DsrRules {
             return new Actions(false, false, false, false, true, Border.YELLOW);
         }
         if ("CLOSED".equals(status) || "AWAIT_RECON".equals(status)) {
-            return new Actions(true, false, false, true, false, Border.NONE);
+            return new Actions(true, false, false, false, false, Border.NONE);
         }
         if (lineCount > 0) {
             return new Actions(true, true, false, false, false, Border.NONE);

@@ -81,7 +81,7 @@ final class PromoCardViewHolder extends RecyclerView.ViewHolder {
         addItem.setVisibility(!promoTab && card.actions.addItem ? View.VISIBLE : View.GONE);
         close.setVisibility(card.actions.close ? View.VISIBLE : View.GONE);
         dayOff.setVisibility(card.actions.dayOff ? View.VISIBLE : View.GONE);
-        reopen.setVisibility(promoTab && card.actions.reopen ? View.VISIBLE : View.GONE);
+        reopen.setVisibility(View.GONE);
         addItem.setOnClickListener(v -> clicks.addItem(card));
         close.setOnClickListener(v -> clicks.close(card));
         dayOff.setOnClickListener(v -> clicks.dayOff(card));

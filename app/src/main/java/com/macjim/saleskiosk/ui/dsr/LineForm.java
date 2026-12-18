@@ -8,8 +8,10 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-/** One manual or scanned line before it is written. SCAN locks qty at 1. */
+/** One manual or scanned line before it is written. V2: barcode, price, discount; qty is always 1. */
 public final class LineForm {
+
+    public static final int BARCODE_MAX_LEN = 20;
 
     public static final String ERR_BARCODE = "barcode";
     public static final String ERR_STOCK = "stock";
@@ -46,6 +48,13 @@ public final class LineForm {
     public int seq;
     public long createdAt;
 
+    public static boolean shouldFocusPrice(String barcode) {
+        if (barcode == null) {
+            return false;
+        }
+        return barcode.trim().length() == 13;
+    }
+
     public static LineForm from(SaleLineEntity line) {
         LineForm form = new LineForm();
         form.barcode = line.barcode == null ? "" : line.barcode;
@@ -57,7 +66,7 @@ public final class LineForm {
         form.categoryText = form.otherCategory ? form.categoryName : "";
         form.systemPriceCents = line.systemPriceCents;
         form.price.setCents(line.unitPriceCents);
-        form.qty.setValue(line.qty);
+        form.qty.setValue(1);
         form.discountPct = line.discountPct;
         form.customerStatus = line.customerStatus == null ? "" : line.customerStatus;
         form.customerProfile = line.customerProfile == null ? "" : line.customerProfile;
@@ -100,7 +109,7 @@ public final class LineForm {
     }
 
     public int quantity() {
-        return scanned() ? 1 : qty.value();
+        return 1;
     }
 
     public void applyItem(String itemId, String stockNo, String itemName, String brandCode,
@@ -124,7 +133,7 @@ public final class LineForm {
             boolean open = "OPEN".equals(gate.status) && !locked;
             if (!open) {
                 errors.add(locked ? ERR_LOCKED : ERR_REOPEN);
-            } else if (!Limits.dateEditable(gate.date, gate.today, gate.pastDays)) {
+            } else if (!Limits.dateEditable(gate.date, gate.today)) {
                 errors.add(ERR_DATE);
             } else if (gate.adding && !Limits.canAddLine(gate.existingLines, gate.maxLines)) {
                 errors.add(ERR_LINES);
@@ -133,36 +142,13 @@ public final class LineForm {
                 errors.add(ERR_OPEN);
             }
         }
-        if (barcode == null || barcode.trim().isEmpty()) {
+        String code = barcode == null ? "" : barcode.trim();
+        if (code.isEmpty() || code.length() > BARCODE_MAX_LEN) {
             errors.add(ERR_BARCODE);
-        }
-        if (stockNo == null || stockNo.trim().isEmpty()) {
-            errors.add(ERR_STOCK);
-        }
-        if (brandCode == null || brandCode.trim().isEmpty()) {
-            errors.add(ERR_BRAND);
-        }
-        if (otherCategory) {
-            if (categoryText == null || categoryText.trim().isEmpty()) {
-                errors.add(ERR_CATEGORY);
-            }
-        } else if (categoryCode == null || categoryCode.trim().isEmpty()
-                || categoryName == null || categoryName.trim().isEmpty()) {
-            errors.add(ERR_CATEGORY);
         }
         Long cents = price.cents();
         if (cents == null || cents <= 0) {
             errors.add(ERR_PRICE);
-        }
-        if (!scanned() && !Limits.manualQty(quantity())) {
-            errors.add(ERR_QTY);
-        }
-        if (!"OLD".equals(customerStatus) && !"NEW".equals(customerStatus)) {
-            errors.add(ERR_CUSTOMER);
-        }
-        String profile = customerProfile == null ? "" : customerProfile.trim();
-        if (profile.length() > Limits.CUSTOMER_PROFILE_MAX) {
-            errors.add(ERR_PROFILE);
         }
         return errors;
     }
@@ -173,32 +159,26 @@ public final class LineForm {
         line.businessDate = date == null ? "" : date;
         line.promoCode = promo == null ? "" : promo;
         line.seq = seq;
-        line.itemId = itemId == null || itemId.isEmpty() ? null : itemId;
+        line.itemId = null;
         line.barcode = barcode == null ? "" : barcode.trim();
-        line.stockNo = stockNo == null ? "" : stockNo.trim();
-        boolean unknown = line.itemId == null;
-        line.itemName = unknown ? line.stockNo : (itemName == null ? "" : itemName);
-        line.brandCode = brandCode == null ? "" : brandCode;
-        if (otherCategory) {
-            line.categoryCode = null;
-            line.categoryName = categoryText == null ? "" : categoryText.trim();
-        } else {
-            line.categoryCode = categoryCode;
-            line.categoryName = categoryName == null ? "" : categoryName;
-        }
+        line.stockNo = "";
+        line.itemName = line.barcode;
+        line.brandCode = "";
+        line.categoryCode = null;
+        line.categoryName = "";
         line.qty = quantity();
-        line.systemPriceCents = systemPriceCents;
+        line.systemPriceCents = null;
         Long cents = price.cents();
         line.unitPriceCents = cents == null ? 0L : cents;
         line.discountPct = discountPct;
         LineCalculator.Amounts amounts = LineCalculator.line(line.unitPriceCents, line.qty, line.discountPct);
         line.discountAmountCents = amounts.discountCents;
         line.lineTotalCents = amounts.netCents;
-        line.customerStatus = customerStatus == null ? "" : customerStatus;
-        line.customerProfile = customerProfile == null ? "" : customerProfile.trim();
+        line.customerStatus = "";
+        line.customerProfile = "";
         line.entryMethod = entryMethod == null || entryMethod.isEmpty() ? "MANUAL" : entryMethod;
         line.source = "barcode_kiosk";
-        line.unknownItem = unknown;
+        line.unknownItem = true;
         line.createdAt = createdAt > 0 ? createdAt : now;
         line.updatedAt = now;
         return line;

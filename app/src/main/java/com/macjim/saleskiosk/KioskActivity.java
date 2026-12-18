@@ -25,6 +25,7 @@ import androidx.lifecycle.LiveData;
 
 import com.google.android.material.snackbar.Snackbar;
 import com.macjim.saleskiosk.core.BusinessDates;
+import com.macjim.saleskiosk.core.Limits;
 import com.macjim.saleskiosk.data.db.AppDatabase;
 import com.macjim.saleskiosk.data.db.SettingKeys;
 import com.macjim.saleskiosk.data.db.entity.SettingEntity;
@@ -115,6 +116,9 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
             auditMaintenance(now, "restored");
         }
         maybeStartLockTask();
+        if (unlocked) {
+            refreshSalesDateOnUnlock();
+        }
         if (!unlocked && !(current() instanceof LockFragment)) {
             showLock();
         }
@@ -164,7 +168,7 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
             return;
         }
         unlocked = true;
-        salesDate = null;
+        refreshSalesDateOnUnlock();
         showHome();
         if (pendingDiscardNotice) {
             pendingDiscardNotice = false;
@@ -175,7 +179,6 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
 
     public void lock() {
         unlocked = false;
-        salesDate = null;
         heldCode = null;
         showLock();
     }
@@ -195,16 +198,70 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
         return code;
     }
 
-    /** Null until the user picks a day. Unlock and lock both return to today. */
+    /** Persisted business date when valid; otherwise today in Manila. */
     public LocalDate salesDate() {
-        if (salesDate == null) {
-            return BusinessDates.todayManila(ServiceLocator.get().clock());
+        if (salesDate != null) {
+            return salesDate;
         }
-        return salesDate;
+        return BusinessDates.todayManila(ServiceLocator.get().clock());
     }
 
     public void setSalesDate(LocalDate date) {
+        if (date == null) {
+            return;
+        }
         salesDate = date;
+        persistSalesDate(date);
+    }
+
+    /** After unlock or resume: roll to today at Manila midnight; else restore saved date. */
+    public void refreshSalesDateOnUnlock() {
+        ServiceLocator locator = ServiceLocator.get();
+        LocalDate today = BusinessDates.todayManila(locator.clock());
+        locator.executors().diskIO().execute(() -> {
+            LocalDate chosen = today;
+            try {
+                AppDatabase db = locator.database();
+                String lastDay = db.settingDao().get(SettingKeys.SALES_DATE_DAY);
+                if (lastDay != null && !lastDay.isEmpty()) {
+                    LocalDate seen = LocalDate.parse(lastDay);
+                    if (seen.isBefore(today)) {
+                        chosen = today;
+                        db.settingDao().put(new SettingEntity(SettingKeys.SALES_DATE, today.toString()));
+                        db.settingDao().put(new SettingEntity(SettingKeys.SALES_DATE_DAY, today.toString()));
+                    } else {
+                        String saved = db.settingDao().get(SettingKeys.SALES_DATE);
+                        if (saved != null && !saved.isEmpty()) {
+                            LocalDate parsed = LocalDate.parse(saved);
+                            if (Limits.dateEditable(parsed, today)) {
+                                chosen = parsed;
+                            }
+                        }
+                    }
+                } else {
+                    db.settingDao().put(new SettingEntity(SettingKeys.SALES_DATE_DAY, today.toString()));
+                }
+            } catch (RuntimeException ignored) {
+                chosen = today;
+            }
+            LocalDate ready = chosen;
+            locator.executors().main().execute(() -> salesDate = ready);
+        });
+    }
+
+    private void persistSalesDate(LocalDate date) {
+        ServiceLocator locator = ServiceLocator.get();
+        LocalDate today = BusinessDates.todayManila(locator.clock());
+        String iso = date.toString();
+        locator.executors().diskIO().execute(() -> {
+            try {
+                AppDatabase db = locator.database();
+                db.settingDao().put(new SettingEntity(SettingKeys.SALES_DATE, iso));
+                db.settingDao().put(new SettingEntity(SettingKeys.SALES_DATE_DAY, today.toString()));
+            } catch (RuntimeException ignored) {
+                // In-memory date still applies for this session.
+            }
+        });
     }
 
     public void showDsr() {

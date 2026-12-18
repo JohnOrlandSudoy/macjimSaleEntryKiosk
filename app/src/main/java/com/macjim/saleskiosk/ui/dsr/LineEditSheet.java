@@ -40,7 +40,6 @@ public class LineEditSheet extends BaseSheet {
     }
 
     private LineSheetController ui;
-    private final LineSearch search = new LineSearch();
     private String lineId = "";
     private boolean saving;
 
@@ -60,11 +59,6 @@ public class LineEditSheet extends BaseSheet {
             @Override
             public void onChanged() {
                 markUnsaved();
-            }
-
-            @Override
-            public void onSearch() {
-                search.query(ui, online());
             }
 
             @Override

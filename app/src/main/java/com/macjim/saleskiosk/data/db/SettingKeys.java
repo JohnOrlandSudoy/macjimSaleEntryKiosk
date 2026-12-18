@@ -19,6 +19,8 @@ public final class SettingKeys {
     public static final String ARMED_PROMO = "armed_promo";
     public static final String SCANNER_DESCRIPTOR = "scanner_descriptor";
     public static final String AUTH_REQUIRED = "auth_required";
+    public static final String SALES_DATE = "sales_date";
+    public static final String SALES_DATE_DAY = "sales_date_day";
 
     private SettingKeys() {
     }

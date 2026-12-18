@@ -10,19 +10,19 @@ import org.junit.Test;
 public class ReconRulesTest {
 
     @Test
-    public void onlyABalancedAwaitReconRowIsReady() {
-        assertTrue(ReconRules.ready("AWAIT_RECON", 1000L, 600L, 400L));
-        assertFalse(ReconRules.ready("AWAIT_RECON", 1000L, 600L, 300L));
-        assertFalse(ReconRules.ready("CLOSED", 1000L, 1000L, 0L));
-        assertFalse(ReconRules.ready("AWAIT_RECON", 1000L, null, null));
-        assertEquals(100L, ReconRules.difference(1000L, 600L, 300L));
+    public void onlyABalancedClosedRowIsReady() {
+        assertTrue(ReconRules.ready("CLOSED", 1000L, 1000L, null));
+        assertFalse(ReconRules.ready("CLOSED", 1000L, 900L, null));
+        assertFalse(ReconRules.ready("AWAIT_RECON", 1000L, 1000L, 0L));
+        assertFalse(ReconRules.ready("CLOSED", 1000L, null, null));
+        assertEquals(100L, ReconRules.difference(1000L, 900L, null));
     }
 
     @Test
     public void openRowsMustBeClosedBeforeRecon() {
         assertEquals(ReconRules.CLOSE_FIRST, ReconRules.editBlock("OPEN"));
         assertNull(ReconRules.editBlock("CLOSED"));
-        assertNull(ReconRules.editBlock("AWAIT_RECON"));
+        assertEquals(ReconRules.BLOCKED, ReconRules.editBlock("AWAIT_RECON"));
         assertEquals(ReconRules.BLOCKED, ReconRules.editBlock("PENDING"));
         assertEquals(ReconRules.BLOCKED, ReconRules.editBlock("SENT"));
     }

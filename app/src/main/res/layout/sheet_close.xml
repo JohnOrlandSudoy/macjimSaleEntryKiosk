@@ -47,6 +47,56 @@
     </ScrollView>
 
     <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/close_system_total"
+        android:textColor="@color/text_secondary"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/close_system_total"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="@font/roboto_bold"
+        android:textColor="@color/text_primary"
+        android:textSize="18sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/close_manual_total"
+        android:textColor="@color/text_secondary"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/close_manual_amount"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/min_touch"
+        android:background="@drawable/bg_field_on"
+        android:gravity="center_vertical"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:textColor="@color/text_primary"
+        android:textSize="18sp" />
+
+    <TextView
+        android:id="@+id/close_manual_error"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/close_total_mismatch"
+        android:textColor="@color/red"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
+    <com.macjim.saleskiosk.ui.common.NumPadView
+        android:id="@+id/close_pad"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" />
+
+    <TextView
         android:id="@+id/close_error"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

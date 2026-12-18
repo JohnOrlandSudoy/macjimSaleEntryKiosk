@@ -14,14 +14,24 @@ public class StatusMachineTest {
     @Test
     public void closeNeedsOneLine() {
         StatusMachine.Day day = open(1, 500L);
-        assertNull(StatusMachine.close(day, true, NOW));
+        assertNull(StatusMachine.close(day, true, NOW, 500L));
         assertEquals(StatusMachine.CLOSED, day.status);
         assertTrue(day.closed);
         assertEquals(Long.valueOf(NOW), day.closedAt);
+        assertEquals(Long.valueOf(500L), day.manualTotalCents);
 
         StatusMachine.Day empty = open(0, 0L);
         assertEquals(StatusMachine.ERR_LINES, StatusMachine.close(empty, true, NOW));
         assertEquals(StatusMachine.OPEN, empty.status);
+    }
+
+    @Test
+    public void closeRejectsManualTotalOffByOneCentavo() {
+        StatusMachine.Day day = open(1, 100L);
+        assertEquals(StatusMachine.ERR_BALANCE, StatusMachine.close(day, true, NOW, 99L));
+        assertEquals(StatusMachine.OPEN, day.status);
+        assertNull(StatusMachine.close(day, true, NOW, 100L));
+        assertEquals(StatusMachine.CLOSED, day.status);
     }
 
     @Test
@@ -53,18 +63,18 @@ public class StatusMachineTest {
     }
 
     @Test
-    public void saveReconKeepsAnUnbalancedPairAndStillMovesToAwait() {
+    public void saveReconStaysClosedAndStoresCash() {
         StatusMachine.Day day = closed(1);
         day.netCents = 1_000L;
-        assertNull(StatusMachine.saveRecon(day, 400L, 500L, 1_000L, NOW));
-        assertEquals(StatusMachine.AWAIT_RECON, day.status);
+        day.manualTotalCents = 1_000L;
+        assertNull(StatusMachine.saveRecon(day, 400L, 0L, 1_000L, NOW));
+        assertEquals(StatusMachine.CLOSED, day.status);
         assertFalse(StatusMachine.balanced(day));
         assertEquals(Long.valueOf(NOW), day.reconSavedAt);
+        assertEquals(Long.valueOf(400L), day.reconCashCents);
 
-        StatusMachine.Day again = awaiting(1, false);
-        again.netCents = 1_000L;
-        assertNull(StatusMachine.saveRecon(again, 600L, 400L, 1_000L, NOW));
-        assertTrue(StatusMachine.balanced(again));
+        day.reconCashCents = 1_000L;
+        assertTrue(StatusMachine.balanced(day));
     }
 
     @Test
@@ -83,6 +93,7 @@ public class StatusMachineTest {
         assertFalse(closed.closed);
         assertNull(closed.closedAt);
         assertNull(closed.reconCashCents);
+        assertNull(closed.manualTotalCents);
 
         StatusMachine.Day off = awaiting(0, true);
         off.dayOff = true;
@@ -119,7 +130,18 @@ public class StatusMachineTest {
         StatusMachine.Day uneven = awaiting(1, false);
         assertEquals(StatusMachine.ERR_BALANCE, StatusMachine.submit(uneven));
         assertEquals(StatusMachine.AWAIT_RECON, uneven.status);
-        assertEquals(StatusMachine.ERR_STATUS, StatusMachine.submit(closed(1)));
+
+        StatusMachine.Day closedBalanced = closed(1);
+        closedBalanced.manualTotalCents = 100L;
+        closedBalanced.reconCashCents = 100L;
+        assertNull(StatusMachine.submit(closedBalanced));
+        assertEquals(StatusMachine.PENDING, closedBalanced.status);
+
+        StatusMachine.Day closedUnbalanced = closed(1);
+        closedUnbalanced.manualTotalCents = 100L;
+        closedUnbalanced.reconCashCents = 50L;
+        assertEquals(StatusMachine.ERR_BALANCE, StatusMachine.submit(closedUnbalanced));
+
         assertEquals(StatusMachine.ERR_STATUS, StatusMachine.submit(open(1, 100L)));
         assertEquals(StatusMachine.ERR_LOCKED, StatusMachine.submit(pending(1)));
         assertEquals(StatusMachine.ERR_LOCKED, StatusMachine.submit(sent()));

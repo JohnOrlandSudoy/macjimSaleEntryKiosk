@@ -42,14 +42,15 @@ public final class StatusMachine {
     }
 
     public static boolean balanced(Day day) {
-        long cash = cents(day.reconCashCents);
-        long card = cents(day.reconCardCents);
+        if (day == null || day.reconCashCents == null) {
+            return false;
+        }
         long total = day.manualTotalCents == null ? day.netCents : day.manualTotalCents;
-        return cash + card == total;
+        return day.reconCashCents == total;
     }
 
-    /** OPEN with at least one line becomes CLOSED. */
-    public static String close(Day day, boolean dateEditable, long now) {
+    /** OPEN with at least one line becomes CLOSED. Manual total must match system net in centavos. */
+    public static String close(Day day, boolean dateEditable, long now, long manualTotalCents) {
         String blocked = editableOpen(day, dateEditable);
         if (blocked != null) {
             return blocked;
@@ -57,10 +58,19 @@ public final class StatusMachine {
         if (day.lineCount < 1) {
             return ERR_LINES;
         }
+        if (manualTotalCents != day.netCents) {
+            return ERR_BALANCE;
+        }
         day.status = CLOSED;
         day.closed = true;
         day.closedAt = now;
+        day.manualTotalCents = manualTotalCents;
         return null;
+    }
+
+    /** OPEN with at least one line becomes CLOSED using the computed net as manual total. */
+    public static String close(Day day, boolean dateEditable, long now) {
+        return close(day, dateEditable, now, day.netCents);
     }
 
     /** OPEN with no lines becomes a balanced day off, ready to submit. */
@@ -111,7 +121,7 @@ public final class StatusMachine {
         return null;
     }
 
-    /** Stores cash and card even when they do not match the total. */
+    /** Stores cash recon from CLOSED (or day-off AWAIT_RECON legacy). Status stays CLOSED. */
     public static String saveRecon(Day day, long cashCents, long cardCents, long totalCents, long now) {
         if (day == null || locked(day)) {
             return day == null ? ERR_STATUS : ERR_LOCKED;
@@ -120,20 +130,20 @@ public final class StatusMachine {
             return ERR_STATUS;
         }
         day.reconCashCents = cashCents;
-        day.reconCardCents = cardCents;
-        day.manualTotalCents = totalCents;
+        day.reconCardCents = cardCents == 0 ? 0L : cardCents;
         day.reconSavedAt = now;
-        day.status = AWAIT_RECON;
-        day.closed = true;
+        if (CLOSED.equals(day.status)) {
+            day.closed = true;
+        }
         return null;
     }
 
-    /** Only a balanced AWAIT_RECON promo can be sent. */
+    /** Balanced CLOSED or AWAIT_RECON (legacy day off) can be sent. */
     public static String submit(Day day) {
         if (day == null || locked(day)) {
             return day == null ? ERR_STATUS : ERR_LOCKED;
         }
-        if (!AWAIT_RECON.equals(day.status)) {
+        if (!CLOSED.equals(day.status) && !AWAIT_RECON.equals(day.status)) {
             return ERR_STATUS;
         }
         if (!balanced(day)) {

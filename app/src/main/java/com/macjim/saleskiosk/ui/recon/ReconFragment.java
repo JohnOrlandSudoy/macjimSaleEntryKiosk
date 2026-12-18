@@ -9,7 +9,6 @@ import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
@@ -37,16 +36,12 @@ import com.macjim.saleskiosk.ui.pin.MasterPinSheet;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /** Recon for the selected business date. Submit asks for the master PIN, then the review sheet. */
 public class ReconFragment extends Fragment implements DatePickSheet.Host, MasterPinSheet.Host {
 
     private ReconSnapshot snapshot = null;
-    private final Map<String, Boolean> included = new HashMap<>();
-    private String includedDate = "";
     private TextView offline;
     private TextView dateLabel;
     private TextView cashier;
@@ -190,6 +185,7 @@ public class ReconFragment extends Fragment implements DatePickSheet.Host, Maste
             chip.setText(ready.storeCode.isEmpty() ? getString(R.string.store_empty) : ready.storeCode);
         }
         dateLabel.setText(ready.dateLabel);
+        paintDateLabel(activityDate());
         cashier.setText(getString(R.string.cashier_chip,
                 ready.cashierName.isEmpty() ? getString(R.string.store_empty) : ready.cashierName));
         promoAmount.setText(getString(R.string.promo_amount, Money.toDisplay(ready.promoCents), ready.promoQty));
@@ -200,21 +196,11 @@ public class ReconFragment extends Fragment implements DatePickSheet.Host, Maste
                     Money.toDisplay(ready.portalCents), ready.portalQty));
         }
         paintGross(ready.grossBorder);
-        String iso = activityDate().toString();
-        if (!iso.equals(includedDate)) {
-            included.clear();
-            includedDate = iso;
-        }
         rows.removeAllViews();
         LayoutInflater inflater = LayoutInflater.from(requireContext());
         int readyCount = 0;
         for (ReconSnapshot.Row row : ready.rows) {
-            if (!row.ready()) {
-                included.put(row.promoCode, false);
-            } else if (!included.containsKey(row.promoCode)) {
-                included.put(row.promoCode, true);
-            }
-            if (Boolean.TRUE.equals(included.get(row.promoCode))) {
+            if (row.ready()) {
                 readyCount++;
             }
             rows.addView(inflateRow(inflater, row));
@@ -224,19 +210,6 @@ public class ReconFragment extends Fragment implements DatePickSheet.Host, Maste
                 Money.toDisplay(ready.summaryCents),
                 Money.toDisplay(ready.summaryCash),
                 Money.toDisplay(ready.summaryCard)));
-        applySubmit(readyCount);
-    }
-
-    private void refreshSubmit() {
-        if (snapshot == null) {
-            return;
-        }
-        int readyCount = 0;
-        for (ReconSnapshot.Row row : snapshot.rows) {
-            if (Boolean.TRUE.equals(included.get(row.promoCode)) && row.ready()) {
-                readyCount++;
-            }
-        }
         applySubmit(readyCount);
     }
 
@@ -254,28 +227,22 @@ public class ReconFragment extends Fragment implements DatePickSheet.Host, Maste
         BadgeView badge = view.findViewById(R.id.recon_badge);
         TextView money = view.findViewById(R.id.recon_money);
         TextView balance = view.findViewById(R.id.recon_balance);
-        CheckBox include = view.findViewById(R.id.recon_include);
+        View include = view.findViewById(R.id.recon_include);
+        include.setVisibility(View.GONE);
         name.setText(row.name);
         badge.setKind(BadgeKind.promo(row.status, row.dayOff));
         long cash = row.cashCents == null ? 0L : row.cashCents;
-        long card = row.cardCents == null ? 0L : row.cardCents;
         money.setText(getString(R.string.recon_row_money,
-                Money.toDisplay(row.netCents), Money.toDisplay(cash), Money.toDisplay(card)));
-        boolean balanced = ReconRules.balanced(row.netCents, row.cashCents, row.cardCents);
+                Money.toDisplay(row.netCents), Money.toDisplay(cash), Money.toDisplay(0L)));
+        boolean balanced = ReconRules.balanced(row.netCents, row.cashCents, null);
         if (balanced) {
             balance.setText(R.string.recon_balanced);
             balance.setTextColor(ContextCompat.getColor(requireContext(), R.color.green));
         } else {
             balance.setText(getString(R.string.recon_diff,
-                    Money.toDisplay(ReconRules.difference(row.netCents, row.cashCents, row.cardCents))));
+                    Money.toDisplay(ReconRules.difference(row.netCents, row.cashCents, null))));
             balance.setTextColor(ContextCompat.getColor(requireContext(), R.color.red));
         }
-        include.setEnabled(row.ready());
-        include.setChecked(Boolean.TRUE.equals(included.get(row.promoCode)));
-        include.setOnClickListener(v -> {
-            included.put(row.promoCode, include.isChecked());
-            refreshSubmit();
-        });
         view.setOnClickListener(v -> openRow(row));
         return view;
     }
@@ -349,7 +316,7 @@ public class ReconFragment extends Fragment implements DatePickSheet.Host, Maste
             return codes;
         }
         for (ReconSnapshot.Row row : snapshot.rows) {
-            if (Boolean.TRUE.equals(included.get(row.promoCode)) && row.ready()) {
+            if (row.ready()) {
                 codes.add(row.promoCode);
             }
         }
@@ -379,6 +346,15 @@ public class ReconFragment extends Fragment implements DatePickSheet.Host, Maste
                 requireContext().getSystemService(Context.CONNECTIVITY_SERVICE);
         Network network = connectivity == null ? null : connectivity.getActiveNetwork();
         return network != null;
+    }
+
+    private void paintDateLabel(LocalDate date) {
+        if (dateLabel == null || date == null) {
+            return;
+        }
+        LocalDate today = BusinessDates.todayManila(ServiceLocator.get().clock());
+        int color = date.isBefore(today) ? R.color.yellow : R.color.primary_blue;
+        dateLabel.setTextColor(requireContext().getColor(color));
     }
 
     private LocalDate activityDate() {

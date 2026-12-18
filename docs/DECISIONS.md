@@ -129,3 +129,9 @@ Choices made where the build spec did not name a type or a file.
 
 - `PromoRepository.syncPromos` calls `GET promo-list`, upserts Room promos sorted HEAD then MEMBER then name, and never drops a promo that already has sales lines. Offline uses the Room cache. Manual add/edit/delete remains in Settings (max 8 active, unique code ≤ 20).
 - Quiet sync runs when the store code is saved and when the network comes back if promos were not synced today. Settings shows **Sync promos from server** with last sync time and count. Cashier chips/list and server config-pull seeding are removed from the UI path.
+
+## API Step A3 (V2 line, date, close, recon, Dec 18)
+
+- Line entry is barcode (max 20), price, discount chips, and qty fixed at 1. Close promo requires a manual total on the numpad that matches system net in centavos; that value is stored as `manual_total_c` on close only.
+- Sales date is persisted in `setting` (`sales_date`, `sales_date_day`), survives lock/unlock, and rolls to today after Manila midnight. Pick Date lists ~two months back and accepts typed `YYYY-MM-DD`.
+- Recon is cash-only for CLOSED promos with lines; save recon keeps status CLOSED. Submit accepts balanced CLOSED (and legacy balanced AWAIT_RECON day-off). Editing a CLOSED promo silently reopens via `PromoActions.reopen` without a Reopen button.

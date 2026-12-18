@@ -30,12 +30,12 @@ public class LimitsTest {
 
     @Test
     public void datesStayInsideTheManilaWindow() {
-        assertTrue(Limits.dateEditable(today, today, 7));
-        assertTrue(Limits.dateEditable(today.minusDays(7), today, 7));
-        assertFalse(Limits.dateEditable(today.minusDays(8), today, 7));
-        assertFalse(Limits.dateEditable(today.plusDays(1), today, 7));
+        assertTrue(Limits.dateEditable(today, today));
+        assertTrue(Limits.dateEditable(today.minusMonths(2), today));
+        assertFalse(Limits.dateEditable(today.minusMonths(2).minusDays(1), today));
+        assertFalse(Limits.dateEditable(today.plusDays(1), today));
         assertTrue(Limits.dateEditable(today.minusDays(3), today, 3));
-        assertFalse(Limits.dateEditable(today.minusDays(4), today, 3));
+        assertFalse(Limits.dateEditable(today.minusMonths(2).minusDays(1), today, 3));
     }
 
     @Test

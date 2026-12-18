@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.TimeZone;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class BusinessDatesTest {
 
@@ -28,14 +29,14 @@ public class BusinessDatesTest {
     }
 
     @Test
-    public void selectableDatesAreEightEnglishLabels() {
+    public void selectableDatesCoverAboutTwoMonths() {
         AppClock clock = () -> ZonedDateTime.of(2026, 11, 25, 10, 0, 0, 0, BusinessDates.MANILA);
         List<BusinessDates.SelectableDate> dates = BusinessDates.selectableDates(clock);
-        assertEquals(8, dates.size());
+        assertTrue(dates.size() > 8);
         assertEquals(LocalDate.of(2026, 11, 25), dates.get(0).date);
         assertEquals("Wed \u00B7 Nov 25, 2026", dates.get(0).label);
-        assertEquals(LocalDate.of(2026, 11, 18), dates.get(7).date);
-        assertEquals("Wed \u00B7 Nov 18, 2026", dates.get(7).label);
+        LocalDate earliest = LocalDate.of(2026, 9, 25);
+        assertEquals(earliest, dates.get(dates.size() - 1).date);
     }
 
     @Test

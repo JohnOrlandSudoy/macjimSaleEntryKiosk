@@ -21,7 +21,6 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.tabs.TabLayout;
 import com.macjim.saleskiosk.KioskActivity;
@@ -232,6 +231,7 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
         storeName.setText(snapshot.storeName == null || snapshot.storeName.isEmpty()
                 ? getString(R.string.store_empty) : snapshot.storeName);
         dateLabel.setText(snapshot.dateLabel);
+        paintDateLabel(activityDate());
         dayStatus.setKind(snapshot.dayStatus);
         dayMoney.setText(Money.toDisplay(snapshot.netCents));
         dayQty.setText(getString(R.string.day_qty, snapshot.qty));
@@ -254,7 +254,7 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
             @Override
             public void addItem(DsrSnapshot.PromoCard card) {
                 if ("CLOSED".equals(card.status) || "AWAIT_RECON".equals(card.status)) {
-                    askReopen(card, getString(R.string.reopen_to_add), () -> openAdd(card));
+                    silentReopen(card, () -> openAdd(card));
                     return;
                 }
                 if (!card.actions.addItem || getChildFragmentManager().findFragmentByTag("add-item") != null) {
@@ -283,13 +283,12 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
 
             @Override
             public void reopen(DsrSnapshot.PromoCard card) {
-                askReopen(card, getString(R.string.reopen_confirm, card.displayName), null);
             }
 
             @Override
             public void line(DsrSnapshot.PromoCard card, SaleLineEntity line) {
                 if ("CLOSED".equals(card.status) || "AWAIT_RECON".equals(card.status)) {
-                    askReopen(card, getString(R.string.reopen_to_edit), () -> openLine(line));
+                    silentReopen(card, () -> openLine(line));
                     return;
                 }
                 if (getChildFragmentManager().findFragmentByTag("edit-line") != null) {
@@ -320,15 +319,11 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
         LineEditSheet.create(line.lineId).show(getChildFragmentManager(), "edit-line");
     }
 
-    private void askReopen(DsrSnapshot.PromoCard card, String message, Runnable after) {
-        new MaterialAlertDialogBuilder(requireContext())
-                .setMessage(message)
-                .setPositiveButton(R.string.reopen_promo, (dialog, which) -> applyReopen(card, after))
-                .setNegativeButton(R.string.cancel, null)
-                .show();
+    private void silentReopen(DsrSnapshot.PromoCard card, Runnable after) {
+        applyReopen(card, after, false);
     }
 
-    private void applyReopen(DsrSnapshot.PromoCard card, Runnable after) {
+    private void applyReopen(DsrSnapshot.PromoCard card, Runnable after, boolean announce) {
         ServiceLocator locator = ServiceLocator.get();
         String date = activityDate().toString();
         locator.executors().diskIO().execute(() -> {
@@ -344,7 +339,11 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
                     snackText(PromoActions.explain(requireContext(), result, PromoActions.REOPEN));
                     return;
                 }
-                onLinesChanged(getString(R.string.promo_reopened, card.displayName));
+                if (announce) {
+                    onLinesChanged(getString(R.string.promo_reopened, card.displayName));
+                } else {
+                    reload();
+                }
                 if (after != null) {
                     after.run();
                 }
@@ -432,6 +431,15 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
         if (getActivity() instanceof KioskActivity) {
             ((KioskActivity) getActivity()).showHome();
         }
+    }
+
+    private void paintDateLabel(LocalDate date) {
+        if (dateLabel == null || date == null) {
+            return;
+        }
+        LocalDate today = BusinessDates.todayManila(ServiceLocator.get().clock());
+        int color = date.isBefore(today) ? R.color.yellow : R.color.primary_blue;
+        dateLabel.setTextColor(requireContext().getColor(color));
     }
 
     private LocalDate activityDate() {

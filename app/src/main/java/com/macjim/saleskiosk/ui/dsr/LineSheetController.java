@@ -4,7 +4,6 @@ import android.app.Dialog;
 import android.content.Context;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.view.LayoutInflater;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
@@ -12,27 +11,20 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.appcompat.app.AlertDialog;
-
 import com.macjim.saleskiosk.R;
 import com.macjim.saleskiosk.core.Limits;
 import com.macjim.saleskiosk.core.LineCalculator;
 import com.macjim.saleskiosk.core.Money;
-import com.macjim.saleskiosk.data.db.entity.BrandEntity;
-import com.macjim.saleskiosk.data.db.entity.CategoryEntity;
-import com.macjim.saleskiosk.data.db.entity.ItemEntity;
 import com.macjim.saleskiosk.ui.common.NumPadView;
 import com.macjim.saleskiosk.ui.dsr.LineForm.Gate;
 
 import java.util.List;
 
-/** Shared fields for Add item and Edit item. Numbers use the in-app pad. */
+/** Shared fields for Add item and Edit item. V2: barcode, price, discount, qty fixed at 1. */
 final class LineSheetController {
 
     interface Listener {
         void onChanged();
-
-        void onSearch();
 
         void onDone();
 
@@ -41,37 +33,21 @@ final class LineSheetController {
         void onDelete();
     }
 
-    private enum Pad {
-        NONE, PRICE, QTY
-    }
-
     private final View root;
     private final Listener listener;
     private LineForm form;
     private LineContext context;
     private boolean readOnly;
     private boolean rendering;
-    private Pad padTarget = Pad.NONE;
+    private boolean padVisible;
 
     private final TextView title;
     private final TextView viewOnly;
     private final EditText barcode;
-    private final EditText search;
-    private final LinearLayout suggestions;
-    private final TextView noMatch;
-    private final TextView unknown;
-    private final EditText stock;
-    private final TextView brand;
-    private final TextView category;
-    private final EditText categoryOther;
-    private final TextView systemPrice;
     private final TextView price;
     private final TextView qty;
     private final LinearLayout discounts;
     private final TextView total;
-    private final TextView oldCustomer;
-    private final TextView newCustomer;
-    private final EditText profile;
     private final TextView gateError;
     private final NumPadView pad;
     private final TextView summary;
@@ -84,49 +60,36 @@ final class LineSheetController {
         title = root.findViewById(R.id.line_title);
         viewOnly = root.findViewById(R.id.line_view_only);
         barcode = root.findViewById(R.id.line_barcode);
-        search = root.findViewById(R.id.line_search);
-        suggestions = root.findViewById(R.id.line_suggestions);
-        noMatch = root.findViewById(R.id.line_no_match);
-        unknown = root.findViewById(R.id.line_unknown);
-        stock = root.findViewById(R.id.line_stock);
-        brand = root.findViewById(R.id.line_brand);
-        category = root.findViewById(R.id.line_category);
-        categoryOther = root.findViewById(R.id.line_category_other);
-        systemPrice = root.findViewById(R.id.line_system_price);
         price = root.findViewById(R.id.line_price);
         qty = root.findViewById(R.id.line_qty);
         discounts = root.findViewById(R.id.line_discounts);
         total = root.findViewById(R.id.line_total);
-        oldCustomer = root.findViewById(R.id.line_old);
-        newCustomer = root.findViewById(R.id.line_new);
-        profile = root.findViewById(R.id.line_profile);
         gateError = root.findViewById(R.id.line_gate);
         pad = root.findViewById(R.id.line_pad);
         summary = root.findViewById(R.id.line_summary);
         delete = root.findViewById(R.id.line_delete);
         done = root.findViewById(R.id.line_done);
         barcode.setShowSoftInputOnFocus(false);
-        watch(barcode, () -> form.barcode = barcode.getText().toString(), true);
-        watch(search, null, true);
-        watch(stock, () -> form.stockNo = stock.getText().toString(), false);
-        watch(categoryOther, () -> form.categoryText = categoryOther.getText().toString(), false);
-        watch(profile, () -> form.customerProfile = profile.getText().toString(), false);
+        watch(barcode, () -> {
+            String text = barcode.getText().toString();
+            if (text.length() > LineForm.BARCODE_MAX_LEN) {
+                text = text.substring(0, LineForm.BARCODE_MAX_LEN);
+                rendering = true;
+                barcode.setText(text);
+                barcode.setSelection(text.length());
+                rendering = false;
+            }
+            form.barcode = text;
+            if (LineForm.shouldFocusPrice(text)) {
+                selectPad();
+            }
+        });
         barcode.setOnClickListener(v -> {
             barcode.setShowSoftInputOnFocus(true);
             barcode.requestFocus();
             showKeyboard(barcode);
         });
-        brand.setOnClickListener(v -> pickBrand());
-        category.setOnClickListener(v -> pickCategory());
-        price.setOnClickListener(v -> selectPad(Pad.PRICE));
-        qty.setOnClickListener(v -> {
-            if (form != null && form.scanned()) {
-                return;
-            }
-            selectPad(Pad.QTY);
-        });
-        oldCustomer.setOnClickListener(v -> chooseCustomer("OLD"));
-        newCustomer.setOnClickListener(v -> chooseCustomer("NEW"));
+        price.setOnClickListener(v -> selectPad());
         root.findViewById(R.id.line_cancel).setOnClickListener(v -> listener.onCancel());
         delete.setOnClickListener(v -> listener.onDelete());
         done.setOnClickListener(v -> listener.onDone());
@@ -136,13 +99,7 @@ final class LineSheetController {
                 if (form == null || readOnly) {
                     return;
                 }
-                if (padTarget == Pad.PRICE) {
-                    form.price.digit(digit);
-                } else if (padTarget == Pad.QTY && !form.scanned()) {
-                    form.qty.digit(digit);
-                } else {
-                    return;
-                }
+                form.price.digit(digit);
                 paintNumbers();
                 listener.onChanged();
             }
@@ -152,13 +109,7 @@ final class LineSheetController {
                 if (form == null || readOnly) {
                     return;
                 }
-                if (padTarget == Pad.PRICE) {
-                    form.price.clear();
-                } else if (padTarget == Pad.QTY && !form.scanned()) {
-                    form.qty.clear();
-                } else {
-                    return;
-                }
+                form.price.clear();
                 paintNumbers();
                 listener.onChanged();
             }
@@ -168,13 +119,7 @@ final class LineSheetController {
                 if (form == null || readOnly) {
                     return;
                 }
-                if (padTarget == Pad.PRICE) {
-                    form.price.backspace();
-                } else if (padTarget == Pad.QTY && !form.scanned()) {
-                    form.qty.backspace();
-                } else {
-                    return;
-                }
+                form.price.backspace();
                 paintNumbers();
                 listener.onChanged();
             }
@@ -195,30 +140,20 @@ final class LineSheetController {
         this.readOnly = readOnly;
         rendering = true;
         barcode.setText(form.barcode);
-        stock.setText(form.stockNo);
-        categoryOther.setText(form.categoryText);
-        profile.setText(form.customerProfile);
         rendering = false;
+        form.qty.setValue(1);
         barcode.setEnabled(!readOnly);
-        search.setEnabled(!readOnly);
-        stock.setEnabled(!readOnly);
-        categoryOther.setEnabled(!readOnly);
-        profile.setEnabled(!readOnly);
-        brand.setEnabled(!readOnly);
-        category.setEnabled(!readOnly);
-        oldCustomer.setEnabled(!readOnly);
-        newCustomer.setEnabled(!readOnly);
         done.setVisibility(readOnly ? View.GONE : View.VISIBLE);
         delete.setVisibility(!readOnly && showDelete ? View.VISIBLE : View.GONE);
         viewOnly.setVisibility(readOnly ? View.VISIBLE : View.GONE);
-        if (readOnly || form.scanned()) {
-            pad.setVisibility(View.GONE);
-            padTarget = Pad.NONE;
-        }
+        padVisible = !readOnly;
+        pad.setVisibility(padVisible ? View.VISIBLE : View.GONE);
         buildDiscounts();
-        paintChoices();
         paintNumbers();
         clearErrors();
+        if (!readOnly) {
+            selectPad();
+        }
     }
 
     LineForm form() {
@@ -229,31 +164,32 @@ final class LineSheetController {
         return barcode.getText().toString();
     }
 
-    String searchText() {
-        return search.getText().toString();
-    }
-
     void setTitle(String text) {
         title.setText(text);
     }
 
-    /** Barcode and qty only. Stock, price, and customer stay as they are. */
     void showScanned(String code) {
         if (form == null) {
             return;
         }
         form.entryMethod = "SCAN";
         form.barcode = code == null ? "" : code;
+        if (form.barcode.length() > LineForm.BARCODE_MAX_LEN) {
+            form.barcode = form.barcode.substring(0, LineForm.BARCODE_MAX_LEN);
+        }
         form.qty.setValue(1);
         rendering = true;
         barcode.setText(form.barcode);
         rendering = false;
         barcode.setEnabled(!readOnly);
         barcode.setShowSoftInputOnFocus(false);
-        pad.setVisibility(View.GONE);
-        padTarget = Pad.NONE;
         paintNumbers();
-        focusBarcode();
+        if (LineForm.shouldFocusPrice(form.barcode)) {
+            selectPad();
+            focusPrice();
+        } else {
+            focusBarcode();
+        }
     }
 
     void rebind() {
@@ -267,41 +203,15 @@ final class LineSheetController {
         barcode.requestFocus();
     }
 
-    void showSuggestions(List<ItemEntity> items) {
-        suggestions.removeAllViews();
-        if (items == null || items.isEmpty() || context == null) {
-            return;
-        }
-        LayoutInflater inflater = LayoutInflater.from(root.getContext());
-        for (ItemEntity item : items) {
-            View row = inflater.inflate(R.layout.item_suggestion, suggestions, false);
-            TextView stockView = row.findViewById(R.id.suggestion_stock);
-            TextView nameView = row.findViewById(R.id.suggestion_name);
-            TextView priceView = row.findViewById(R.id.suggestion_price);
-            String stockNo = item.stockNo == null || item.stockNo.isEmpty() ? item.barcode : item.stockNo;
-            stockView.setText(stockNo);
-            nameView.setText(item.name == null ? "" : item.name);
-            priceView.setText(Money.toDisplay(item.systemPriceCents));
-            row.setOnClickListener(v -> apply(item));
-            suggestions.addView(row);
-        }
-    }
-
-    void showLookup(boolean noMatch, boolean unknownHint) {
-        noMatchView(noMatch);
-        unknown.setVisibility(unknownHint ? View.VISIBLE : View.GONE);
+    void focusPrice() {
+        price.requestFocus();
+        selectPad();
     }
 
     void showErrors(List<String> errors, Gate gate) {
         boolean any = errors != null && !errors.isEmpty();
         flag(R.id.err_barcode, any && errors.contains(LineForm.ERR_BARCODE));
-        flag(R.id.err_stock, any && errors.contains(LineForm.ERR_STOCK));
-        flag(R.id.err_brand, any && errors.contains(LineForm.ERR_BRAND));
-        flag(R.id.err_category, any && errors.contains(LineForm.ERR_CATEGORY));
         flag(R.id.err_price, any && errors.contains(LineForm.ERR_PRICE));
-        flag(R.id.err_qty, any && errors.contains(LineForm.ERR_QTY));
-        flag(R.id.err_customer, any && errors.contains(LineForm.ERR_CUSTOMER));
-        flag(R.id.err_profile, any && errors.contains(LineForm.ERR_PROFILE));
         String block = gateMessage(errors, gate);
         gateError.setText(block);
         gateError.setVisibility(block.isEmpty() ? View.GONE : View.VISIBLE);
@@ -312,23 +222,7 @@ final class LineSheetController {
         delete.setEnabled(!saving);
     }
 
-    private void apply(ItemEntity item) {
-        if (form == null || readOnly || context == null) {
-            return;
-        }
-        String code = item.categoryCode == null ? "" : item.categoryCode;
-        form.applyItem(item.itemId, item.stockNo, item.name, item.brandCode, code,
-                context.categoryName(code), item.systemPriceCents);
-        rendering = true;
-        stock.setText(form.stockNo);
-        rendering = false;
-        hideKeyboard();
-        paintChoices();
-        paintNumbers();
-        listener.onChanged();
-    }
-
-    private void watch(EditText field, Runnable assign, boolean searchField) {
+    private void watch(EditText field, Runnable assign) {
         field.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -343,84 +237,17 @@ final class LineSheetController {
                 if (rendering || form == null) {
                     return;
                 }
-                if (assign != null) {
-                    assign.run();
-                    listener.onChanged();
-                }
-                if (searchField) {
-                    listener.onSearch();
-                }
+                assign.run();
+                listener.onChanged();
             }
         });
     }
 
-    private void pickBrand() {
-        if (readOnly || context == null) {
-            return;
-        }
-        List<BrandEntity> brands = context.brands;
-        if (brands.isEmpty()) {
-            return;
-        }
-        String[] labels = new String[brands.size()];
-        for (int i = 0; i < brands.size(); i++) {
-            BrandEntity brandRow = brands.get(i);
-            labels[i] = brandRow.name == null || brandRow.name.isEmpty() ? brandRow.brandCode : brandRow.name;
-        }
-        new AlertDialog.Builder(root.getContext())
-                .setTitle(R.string.brand)
-                .setItems(labels, (dialog, which) -> {
-                    form.brandCode = brands.get(which).brandCode;
-                    paintChoices();
-                    listener.onChanged();
-                })
-                .show();
-    }
-
-    private void pickCategory() {
-        if (readOnly || context == null) {
-            return;
-        }
-        List<CategoryEntity> categories = context.categories;
-        String[] labels = new String[categories.size() + 1];
-        for (int i = 0; i < categories.size(); i++) {
-            labels[i] = categories.get(i).name;
-        }
-        labels[categories.size()] = root.getContext().getString(R.string.category_other);
-        new AlertDialog.Builder(root.getContext())
-                .setTitle(R.string.category)
-                .setItems(labels, (dialog, which) -> {
-                    if (which == categories.size()) {
-                        form.otherCategory = true;
-                        form.categoryCode = "";
-                        form.categoryName = "";
-                    } else {
-                        CategoryEntity chosen = categories.get(which);
-                        form.otherCategory = false;
-                        form.categoryCode = chosen.categoryCode;
-                        form.categoryName = chosen.name == null ? "" : chosen.name;
-                        form.categoryText = "";
-                    }
-                    paintChoices();
-                    listener.onChanged();
-                })
-                .show();
-    }
-
-    private void chooseCustomer(String status) {
+    private void selectPad() {
         if (readOnly || form == null) {
             return;
         }
-        form.customerStatus = status;
-        paintChoices();
-        listener.onChanged();
-    }
-
-    private void selectPad(Pad target) {
-        if (readOnly || form == null) {
-            return;
-        }
-        padTarget = target;
+        padVisible = true;
         pad.setVisibility(View.VISIBLE);
         hideKeyboard();
         paintNumbers();
@@ -457,33 +284,16 @@ final class LineSheetController {
         }
     }
 
-    private void paintChoices() {
-        if (form == null) {
-            return;
-        }
-        brand.setText(brandLabel());
-        category.setText(categoryLabel());
-        categoryOther.setVisibility(form.otherCategory ? View.VISIBLE : View.GONE);
-        paintToggle(oldCustomer, "OLD".equals(form.customerStatus));
-        paintToggle(newCustomer, "NEW".equals(form.customerStatus));
-        if (form.systemPriceCents == null) {
-            systemPrice.setText(R.string.store_empty);
-        } else {
-            systemPrice.setText(Money.toDisplay(form.systemPriceCents));
-        }
-    }
-
     private void paintNumbers() {
         if (form == null) {
             return;
         }
         Long cents = form.price.cents();
         price.setText(cents == null ? root.getContext().getString(R.string.store_empty) : Money.toDisplay(cents));
-        qty.setText(String.valueOf(form.quantity()));
-        price.setBackgroundResource(padTarget == Pad.PRICE ? R.drawable.bg_field_on : R.drawable.bg_card);
-        qty.setBackgroundResource(padTarget == Pad.QTY ? R.drawable.bg_field_on : R.drawable.bg_card);
+        qty.setText("1");
+        price.setBackgroundResource(padVisible ? R.drawable.bg_field_on : R.drawable.bg_card);
         int shownQty = form.quantity();
-        if (cents == null || cents <= 0 || shownQty < 1) {
+        if (cents == null || cents <= 0) {
             total.setText(R.string.store_empty);
         } else {
             total.setText(Money.toDisplay(LineCalculator.line(cents, shownQty, form.discountPct).netCents));
@@ -502,38 +312,8 @@ final class LineSheetController {
         view.setTextColor(view.getContext().getColor(selected ? R.color.primary_blue : R.color.text_primary));
     }
 
-    private String brandLabel() {
-        if (form.brandCode == null || form.brandCode.isEmpty()) {
-            return root.getContext().getString(R.string.choose_brand);
-        }
-        if (context != null) {
-            for (BrandEntity brandRow : context.brands) {
-                if (form.brandCode.equals(brandRow.brandCode)) {
-                    return brandRow.name == null || brandRow.name.isEmpty() ? brandRow.brandCode : brandRow.name;
-                }
-            }
-        }
-        return form.brandCode;
-    }
-
-    private String categoryLabel() {
-        if (form.otherCategory) {
-            return root.getContext().getString(R.string.category_other);
-        }
-        if (form.categoryName != null && !form.categoryName.isEmpty()) {
-            return form.categoryName;
-        }
-        return root.getContext().getString(R.string.choose_category);
-    }
-
     private void clearErrors() {
         showErrors(null, null);
-        noMatchView(false);
-        unknown.setVisibility(View.GONE);
-    }
-
-    private void noMatchView(boolean show) {
-        noMatch.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
     private void flag(int id, boolean show) {

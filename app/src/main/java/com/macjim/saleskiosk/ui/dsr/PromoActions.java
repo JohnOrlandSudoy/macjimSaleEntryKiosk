@@ -54,28 +54,38 @@ final class PromoActions {
         if (StatusMachine.ERR_OPEN.equals(result.error)) {
             return context.getString(R.string.too_many_open, result.limit);
         }
+        if (StatusMachine.ERR_BALANCE.equals(result.error)) {
+            return context.getString(R.string.close_total_mismatch);
+        }
         if ("storage".equals(result.error)) {
             return context.getString(R.string.storage_error);
         }
         return context.getString(R.string.promo_status_blocked);
     }
 
+    private static final long CLOSE_USE_NET = -1L;
+
     static Result close(AppDatabase db, String date, String code, LocalDate today, long now) {
-        return change(db, date, code, today, now, CLOSE);
+        return change(db, date, code, today, now, CLOSE, CLOSE_USE_NET);
+    }
+
+    static Result close(AppDatabase db, String date, String code, LocalDate today, long now, long manualTotalCents) {
+        return change(db, date, code, today, now, CLOSE, manualTotalCents);
     }
 
     static Result dayOff(AppDatabase db, String date, String code, LocalDate today, long now) {
-        return change(db, date, code, today, now, DAY_OFF);
+        return change(db, date, code, today, now, DAY_OFF, 0L);
     }
 
     static Result reopen(AppDatabase db, String date, String code, LocalDate today, long now) {
-        return change(db, date, code, today, now, REOPEN);
+        return change(db, date, code, today, now, REOPEN, 0L);
     }
 
     private static Result change(AppDatabase db, String date, String code, LocalDate today,
-                                 long now, String auditType) {
+                                 long now, String auditType, long manualTotalCents) {
         try {
-            return db.runInTransaction(() -> apply(db, date, code, today, now, auditType));
+            return db.runInTransaction(() ->
+                    apply(db, date, code, today, now, auditType, manualTotalCents));
         } catch (LockedException e) {
             return new Result(StatusMachine.ERR_LOCKED, 0);
         } catch (RuntimeException e) {
@@ -84,7 +94,7 @@ final class PromoActions {
     }
 
     private static Result apply(AppDatabase db, String date, String code, LocalDate today,
-                                long now, String auditType) {
+                                long now, String auditType, long manualTotalCents) {
         PromoDayEntity entity = db.promoDayDao().get(date, code);
         if (entity == null) {
             return new Result(StatusMachine.ERR_STATUS, 0);
@@ -98,7 +108,8 @@ final class PromoActions {
         StatusMachine.Day day = toDay(entity, lines);
         String error;
         if (CLOSE.equals(auditType)) {
-            error = StatusMachine.close(day, editable, now);
+            long manual = manualTotalCents == CLOSE_USE_NET ? day.netCents : manualTotalCents;
+            error = StatusMachine.close(day, editable, now, manual);
         } else if (DAY_OFF.equals(auditType)) {
             error = StatusMachine.dayOff(day, editable, now);
         } else {

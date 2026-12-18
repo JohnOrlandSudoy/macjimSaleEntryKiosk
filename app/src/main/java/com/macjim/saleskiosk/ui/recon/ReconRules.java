@@ -13,20 +13,19 @@ public final class ReconRules {
     }
 
     public static boolean ready(String status, long totalCents, Long cashCents, Long cardCents) {
-        return "AWAIT_RECON".equals(status) && balanced(totalCents, cashCents, cardCents);
+        return "CLOSED".equals(status) && balanced(totalCents, cashCents, cardCents);
     }
 
     public static boolean balanced(long totalCents, Long cashCents, Long cardCents) {
-        if (cashCents == null || cardCents == null) {
+        if (cashCents == null) {
             return false;
         }
-        return cashCents + cardCents == totalCents;
+        return cashCents == totalCents;
     }
 
     public static long difference(long totalCents, Long cashCents, Long cardCents) {
         long cash = cashCents == null ? 0L : cashCents;
-        long card = cardCents == null ? 0L : cardCents;
-        long diff = totalCents - cash - card;
+        long diff = totalCents - cash;
         return diff < 0 ? -diff : diff;
     }
 
@@ -35,7 +34,7 @@ public final class ReconRules {
         if ("OPEN".equals(status)) {
             return CLOSE_FIRST;
         }
-        if ("CLOSED".equals(status) || "AWAIT_RECON".equals(status)) {
+        if ("CLOSED".equals(status)) {
             return null;
         }
         return BLOCKED;
@@ -52,7 +51,6 @@ public final class ReconRules {
     }
 
     public static boolean canSubmit(int includedReady, boolean cashierSelected, boolean deviceRegistered) {
-        // Cashier chip removed in A2; the flag is ignored so older call sites still compile.
         return includedReady > 0 && deviceRegistered;
     }
 }

@@ -77,7 +77,7 @@ public class PromoPickTest {
     public void oldDatesCannotBePinned() {
         LocalDate today = LocalDate.of(2026, 11, 28);
         assertNull(PromoPick.dateBlock(today, today, 7));
-        assertEquals("date", PromoPick.dateBlock(today.minusDays(8), today, 7));
+        assertEquals("date", PromoPick.dateBlock(today.minusMonths(2).minusDays(1), today, 7));
     }
 
     private static PromoEntity promo(String code, String name, boolean active, int order) {

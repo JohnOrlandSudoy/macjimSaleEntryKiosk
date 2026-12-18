@@ -22,7 +22,7 @@ import com.macjim.saleskiosk.ui.common.BaseSheet;
 import com.macjim.saleskiosk.ui.common.NumPadView;
 import com.macjim.saleskiosk.ui.dsr.LineForm;
 
-/** Cash and card for one closed promo. Save moves it to AWAIT RECON. */
+/** Cash recon for one CLOSED promo. Save keeps status CLOSED. */
 public class ReconPromoSheet extends BaseSheet {
 
     private static final String ARG_DATE = "date";
@@ -42,14 +42,10 @@ public class ReconPromoSheet extends BaseSheet {
     }
 
     private final LineForm.PriceDigits cash = new LineForm.PriceDigits();
-    private final LineForm.PriceDigits card = new LineForm.PriceDigits();
-    private boolean cashTarget = true;
     private String date = "";
     private String promo = "";
-    private String name = "";
     private long total;
     private TextView cashView;
-    private TextView cardView;
     private TextView diff;
     private TextView error;
     private boolean saving;
@@ -67,57 +63,38 @@ public class ReconPromoSheet extends BaseSheet {
         Bundle args = getArguments();
         date = args == null ? "" : args.getString(ARG_DATE, "");
         promo = args == null ? "" : args.getString(ARG_PROMO, "");
-        name = args == null ? "" : args.getString(ARG_NAME, "");
+        String name = args == null ? "" : args.getString(ARG_NAME, "");
         total = args == null ? 0L : args.getLong(ARG_TOTAL);
         TextView title = view.findViewById(R.id.recon_sheet_title);
         title.setText(getString(R.string.recon_sheet_title, name));
         TextView totalView = view.findViewById(R.id.recon_sheet_total);
         totalView.setText(getString(R.string.recon_total, Money.toDisplay(total)));
         cashView = view.findViewById(R.id.recon_sheet_cash);
-        cardView = view.findViewById(R.id.recon_sheet_card);
         diff = view.findViewById(R.id.recon_sheet_diff);
         error = view.findViewById(R.id.recon_sheet_error);
-        cashView.setOnClickListener(v -> {
-            cashTarget = true;
-            paint();
-        });
-        cardView.setOnClickListener(v -> {
-            cashTarget = false;
-            paint();
-        });
-        view.findViewById(R.id.recon_sheet_fill).setOnClickListener(v -> {
-            cash.setCents(total);
-            card.clear();
-            cashTarget = true;
-            paint();
-        });
         view.findViewById(R.id.recon_sheet_cancel).setOnClickListener(v -> dismiss());
         view.findViewById(R.id.recon_sheet_save).setOnClickListener(v -> save());
         NumPadView pad = view.findViewById(R.id.recon_pad);
         pad.setListener(new NumPadView.Listener() {
             @Override
             public void onDigit(char digit) {
-                target().digit(digit);
+                cash.digit(digit);
                 paint();
             }
 
             @Override
             public void onClear() {
-                target().clear();
+                cash.clear();
                 paint();
             }
 
             @Override
             public void onBackspace() {
-                target().backspace();
+                cash.backspace();
                 paint();
             }
         });
         load();
-    }
-
-    private LineForm.PriceDigits target() {
-        return cashTarget ? cash : card;
     }
 
     private void load() {
@@ -137,9 +114,6 @@ public class ReconPromoSheet extends BaseSheet {
                 if (ready.reconCashCents != null) {
                     cash.setCents(ready.reconCashCents);
                 }
-                if (ready.reconCardCents != null) {
-                    card.setCents(ready.reconCardCents);
-                }
                 paint();
             });
         });
@@ -150,21 +124,14 @@ public class ReconPromoSheet extends BaseSheet {
             return;
         }
         cashView.setText(getString(R.string.recon_cash, money(cash)));
-        cardView.setText(getString(R.string.recon_card, money(card)));
-        int active = ContextCompat.getColor(requireContext(), R.color.primary_blue);
-        int plain = ContextCompat.getColor(requireContext(), R.color.text_primary);
-        cashView.setTextColor(cashTarget ? active : plain);
-        cardView.setTextColor(cashTarget ? plain : active);
         Long cashCents = cash.cents();
-        Long cardCents = card.cents();
-        boolean balanced = ReconRules.balanced(total, cashCents == null ? 0L : cashCents,
-                cardCents == null ? 0L : cardCents);
+        boolean balanced = ReconRules.balanced(total, cashCents, null);
         if (balanced) {
             diff.setText(R.string.recon_balanced);
             diff.setTextColor(ContextCompat.getColor(requireContext(), R.color.green));
         } else {
             diff.setText(getString(R.string.recon_diff, Money.toDisplay(
-                    ReconRules.difference(total, cashCents, cardCents))));
+                    ReconRules.difference(total, cashCents, null))));
             diff.setTextColor(ContextCompat.getColor(requireContext(), R.color.red));
         }
     }
@@ -180,12 +147,11 @@ public class ReconPromoSheet extends BaseSheet {
         }
         saving = true;
         long cashCents = cash.cents() == null ? 0L : cash.cents();
-        long cardCents = card.cents() == null ? 0L : card.cents();
         ServiceLocator locator = ServiceLocator.get();
         locator.executors().diskIO().execute(() -> {
             String errorCode;
             try {
-                errorCode = locator.database().runInTransaction(() -> write(locator, cashCents, cardCents));
+                errorCode = locator.database().runInTransaction(() -> write(locator, cashCents));
             } catch (LockedException e) {
                 errorCode = StatusMachine.ERR_LOCKED;
             } catch (RuntimeException e) {
@@ -196,7 +162,7 @@ public class ReconPromoSheet extends BaseSheet {
         });
     }
 
-    private String write(ServiceLocator locator, long cashCents, long cardCents) {
+    private String write(ServiceLocator locator, long cashCents) {
         PromoDayEntity entity = locator.database().promoDayDao().get(date, promo);
         if (entity == null) {
             return StatusMachine.ERR_STATUS;
@@ -206,8 +172,9 @@ public class ReconPromoSheet extends BaseSheet {
         day.locked = entity.locked;
         day.closed = entity.closed;
         day.dayOff = entity.dayOff;
+        day.manualTotalCents = entity.manualTotalCents;
         long now = locator.clock().nowManila().toInstant().toEpochMilli();
-        String error = StatusMachine.saveRecon(day, cashCents, cardCents, total, now);
+        String error = StatusMachine.saveRecon(day, cashCents, 0L, total, now);
         if (error != null) {
             return error;
         }
@@ -215,7 +182,6 @@ public class ReconPromoSheet extends BaseSheet {
         entity.closed = day.closed;
         entity.reconCashCents = day.reconCashCents;
         entity.reconCardCents = day.reconCardCents;
-        entity.manualTotalCents = day.manualTotalCents;
         entity.reconSavedAt = day.reconSavedAt;
         entity.updatedAt = now;
         locator.database().promoDayDao().upsert(entity);

@@ -38,13 +38,17 @@ public final class Limits {
         return configured > 0 ? configured : EDITABLE_PAST_DAYS;
     }
 
-    /** Inclusive window from today back through {@code pastDays} days. */
-    public static boolean dateEditable(LocalDate date, LocalDate today, int pastDays) {
+    /** Today through two calendar months back, inclusive. No future dates. */
+    public static boolean dateEditable(LocalDate date, LocalDate today) {
         if (date == null || today == null) {
             return false;
         }
-        int window = pastDays > 0 ? pastDays : EDITABLE_PAST_DAYS;
-        return !date.isAfter(today) && !date.isBefore(today.minusDays(window));
+        return !date.isAfter(today) && !date.isBefore(today.minusMonths(2));
+    }
+
+    /** Same window as {@link #dateEditable(LocalDate, LocalDate)}; {@code pastDays} is ignored (A3). */
+    public static boolean dateEditable(LocalDate date, LocalDate today, int pastDays) {
+        return dateEditable(date, today);
     }
 
     /** The 64th line is allowed. The next one is not. */
