@@ -5,7 +5,16 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import com.macjim.saleskiosk.core.StatusMachine;
+import com.macjim.saleskiosk.data.db.PromoDayWithTotals;
+import com.macjim.saleskiosk.data.db.entity.PromoDayEntity;
+import com.macjim.saleskiosk.sync.DaySubmitStatus;
+
 import org.junit.Test;
+
+import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.Collections;
 
 public class ReconRulesTest {
 
@@ -36,10 +45,34 @@ public class ReconRulesTest {
     }
 
     @Test
-    public void submitNeedsOneReadyPromoAndARegisteredDevice() {
-        assertFalse(ReconRules.canSubmit(0, true, true));
-        assertTrue(ReconRules.canSubmit(1, false, true));
-        assertFalse(ReconRules.canSubmit(1, true, false));
-        assertTrue(ReconRules.canSubmit(1, true, true));
+    public void daySubmitNeedsLinesClosedMatchedDateAndNoPendingDay() {
+        LocalDate today = LocalDate.of(2026, 11, 29);
+        PromoDayWithTotals closed = promo("P1", StatusMachine.CLOSED, 2, 500L, 500L);
+        assertTrue(ReconRules.canSubmitDay(
+                2, null, "2026-11-29", today, Collections.singletonList(closed), true));
+
+        PromoDayWithTotals open = promo("P2", StatusMachine.OPEN, 1, 100L, null);
+        assertFalse(ReconRules.canSubmitDay(
+                3, null, "2026-11-29", today, Arrays.asList(closed, open), true));
+
+        assertFalse(ReconRules.canSubmitDay(
+                2, DaySubmitStatus.PENDING, "2026-11-29", today, Collections.singletonList(closed), true));
+
+        assertFalse(ReconRules.canSubmitDay(
+                2, null, "2026-12-01", today, Collections.singletonList(closed), true));
+    }
+
+    private static PromoDayWithTotals promo(String code, String status, int lines,
+                                            long net, Long cash) {
+        PromoDayWithTotals row = new PromoDayWithTotals();
+        row.day = new PromoDayEntity();
+        row.day.promoCode = code;
+        row.day.status = status;
+        row.day.closed = StatusMachine.CLOSED.equals(status);
+        row.day.reconCashCents = cash;
+        row.day.manualTotalCents = net;
+        row.lineCount = lines;
+        row.netCents = net;
+        return row;
     }
 }

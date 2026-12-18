@@ -41,5 +41,11 @@ public class BusinessDayEntity {
     @ColumnInfo(name = "status_fetched_at")
     public Long statusFetchedAt;
 
+    @ColumnInfo(name = "kiosk_submit_status")
+    public String kioskSubmitStatus;
+
+    @ColumnInfo(name = "submit_error")
+    public String submitError;
+
     public boolean archived;
 }

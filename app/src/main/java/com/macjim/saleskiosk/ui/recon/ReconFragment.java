@@ -140,7 +140,7 @@ public class ReconFragment extends Fragment implements DatePickSheet.Host, Maste
         if (getChildFragmentManager().findFragmentByTag("submit-review") != null) {
             return;
         }
-        SubmitReviewSheet.create(activityDate().toString(), selectedCodes())
+        SubmitReviewSheet.create(activityDate().toString())
                 .show(getChildFragmentManager(), "submit-review");
     }
 
@@ -198,24 +198,18 @@ public class ReconFragment extends Fragment implements DatePickSheet.Host, Maste
         paintGross(ready.grossBorder);
         rows.removeAllViews();
         LayoutInflater inflater = LayoutInflater.from(requireContext());
-        int readyCount = 0;
         for (ReconSnapshot.Row row : ready.rows) {
-            if (row.ready()) {
-                readyCount++;
-            }
             rows.addView(inflateRow(inflater, row));
         }
         empty.setVisibility(ready.rows.isEmpty() ? View.VISIBLE : View.GONE);
         summary.setText(getString(R.string.recon_summary,
                 Money.toDisplay(ready.summaryCents),
                 Money.toDisplay(ready.summaryCash)));
-        applySubmit(readyCount);
+        applySubmit(ready);
     }
 
-    private void applySubmit(int readyCount) {
-        boolean cashierSelected = snapshot != null && snapshot.cashierId != null && !snapshot.cashierId.isEmpty();
-        boolean registered = snapshot != null && snapshot.registered;
-        boolean enabled = ReconRules.canSubmit(readyCount, cashierSelected, registered);
+    private void applySubmit(ReconSnapshot ready) {
+        boolean enabled = ready.submitReady;
         submit.setEnabled(enabled);
         help.setVisibility(enabled ? View.GONE : View.VISIBLE);
     }
@@ -307,19 +301,6 @@ public class ReconFragment extends Fragment implements DatePickSheet.Host, Maste
                 }
             });
         });
-    }
-
-    private List<String> selectedCodes() {
-        List<String> codes = new ArrayList<>();
-        if (snapshot == null) {
-            return codes;
-        }
-        for (ReconSnapshot.Row row : snapshot.rows) {
-            if (row.ready()) {
-                codes.add(row.promoCode);
-            }
-        }
-        return codes;
     }
 
     private void paintGross(String border) {

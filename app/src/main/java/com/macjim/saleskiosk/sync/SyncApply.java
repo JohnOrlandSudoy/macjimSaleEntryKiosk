@@ -3,39 +3,30 @@ package com.macjim.saleskiosk.sync;
 import com.google.gson.Gson;
 import com.macjim.saleskiosk.core.Money;
 import com.macjim.saleskiosk.data.api.ApiClient;
-import com.macjim.saleskiosk.data.api.dto.ApiErrorResponse;
-import com.macjim.saleskiosk.data.api.dto.BatchResponse;
-import com.macjim.saleskiosk.data.api.dto.DayDto;
-import com.macjim.saleskiosk.data.api.dto.SalesBatchBody;
+import com.macjim.saleskiosk.data.api.JoyErrorParser;
+import com.macjim.saleskiosk.data.api.dto.ValidateSalesRequest;
+import com.macjim.saleskiosk.data.api.dto.ValidateSalesResponse;
+import com.macjim.saleskiosk.data.db.AppDatabase;
+import com.macjim.saleskiosk.data.db.entity.BusinessDayEntity;
+import com.macjim.saleskiosk.data.db.entity.SaleLineEntity;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
-/** Reads a stored batch and a server body. It does not write the database. */
+/** Maps validate-sales HTTP results and applies useful server fields to local rows. */
 public final class SyncApply {
 
-    public static final class Sent {
-        public final String promoCode;
-        public final Long serverTotalCents;
-        public final Integer serverQty;
-        public final boolean differs;
-
-        Sent(String promoCode, Long serverTotalCents, Integer serverQty, boolean differs) {
-            this.promoCode = promoCode;
-            this.serverTotalCents = serverTotalCents;
-            this.serverQty = serverQty;
-            this.differs = differs;
-        }
-    }
-
-    public static final class Lock {
-        public final String promoCode;
-        public final boolean serverLocked;
-
-        Lock(String promoCode, boolean serverLocked) {
-            this.promoCode = promoCode;
-            this.serverLocked = serverLocked;
-        }
+    public enum HttpKind {
+        ACCEPTED,
+        SUBMITTED_ELSEWHERE,
+        PORTAL_LOCKED,
+        VALIDATION_REJECTED,
+        RETRY,
+        UNKNOWN
     }
 
     private SyncApply() {
@@ -55,130 +46,163 @@ public final class SyncApply {
         return codes;
     }
 
-    public static List<Sent> sent(String payloadJson, String promoCodes, BatchResponse response) {
-        SalesBatchBody payload = parsePayload(payloadJson);
-        List<Sent> rows = new ArrayList<>();
-        for (String code : split(promoCodes)) {
-            String phoneNet = phoneNet(payload, code);
-            BatchResponse.Promo server = serverPromo(response, code);
-            Long serverCents = server == null ? null : cents(server.serverNetTotal);
-            Integer qty = server == null ? null : server.serverQty;
-            Long phoneCents = cents(phoneNet);
-            boolean differs = phoneCents != null && serverCents != null
-                    && phoneCents.longValue() != serverCents.longValue();
-            rows.add(new Sent(code, serverCents, qty, differs));
-        }
-        return rows;
+    public static String joyMessage(String rawJson) {
+        return JoyErrorParser.message(rawJson);
     }
 
-    public static List<Lock> locks(String promoCodes, DayDto day) {
-        List<Lock> rows = new ArrayList<>();
-        for (String code : split(promoCodes)) {
-            DayDto.Promo promo = dayPromo(day, code);
-            boolean locked = promo != null && (promo.locked
-                    || "SENT".equals(promo.status) || "APPROVED".equals(promo.status));
-            rows.add(new Lock(code, locked));
+    public static HttpKind classify(int code, String message) {
+        String msg = message == null ? "" : message.toLowerCase(Locale.US);
+        if (code == 201 || (code >= 200 && code < 300)) {
+            return HttpKind.ACCEPTED;
         }
-        return rows;
+        if (code == 409) {
+            if (contains(msg, "already exist", "submit once", "already submitted")) {
+                return HttpKind.SUBMITTED_ELSEWHERE;
+            }
+            if (contains(msg, "finalized")) {
+                return HttpKind.PORTAL_LOCKED;
+            }
+            if (contains(msg, "being processed", "idempotency")) {
+                return HttpKind.RETRY;
+            }
+            return HttpKind.UNKNOWN;
+        }
+        if (code == 400) {
+            if (contains(msg, "old dsr")) {
+                return HttpKind.PORTAL_LOCKED;
+            }
+            return HttpKind.VALIDATION_REJECTED;
+        }
+        if (code == 429 || code >= 500) {
+            return HttpKind.RETRY;
+        }
+        return HttpKind.UNKNOWN;
     }
 
-    public static String describe(ApiErrorResponse error) {
-        if (error == null || error.error == null) {
-            return "";
+    public static String portalLockedBanner(String serverMessage) {
+        if (serverMessage != null && !serverMessage.trim().isEmpty()) {
+            return serverMessage.trim();
         }
-        StringBuilder text = new StringBuilder();
-        if (error.error.code != null) {
-            text.append(error.error.code);
-        }
-        if (error.error.message != null && !error.error.message.isEmpty()) {
-            if (text.length() > 0) {
-                text.append(": ");
-            }
-            text.append(error.error.message);
-        }
-        if (error.error.details != null) {
-            for (ApiErrorResponse.Detail detail : error.error.details) {
-                if (detail == null) {
-                    continue;
-                }
-                text.append("\n");
-                if (detail.field != null) {
-                    text.append(detail.field).append(" ");
-                }
-                if (detail.code != null) {
-                    text.append(detail.code).append(" ");
-                }
-                if (detail.message != null) {
-                    text.append(detail.message);
-                }
-            }
-        }
-        return text.toString().trim();
+        return "Changes are made in the portal";
     }
 
     public static String storeCode(String payloadJson) {
-        SalesBatchBody payload = parsePayload(payloadJson);
+        ValidateSalesRequest payload = parsePayload(payloadJson);
         return payload == null || payload.storeCode == null ? "" : payload.storeCode;
     }
 
-    public static String businessDate(String payloadJson) {
-        SalesBatchBody payload = parsePayload(payloadJson);
-        return payload == null || payload.businessDate == null ? "" : payload.businessDate;
+    public static String salesDate(String payloadJson) {
+        ValidateSalesRequest payload = parsePayload(payloadJson);
+        return payload == null || payload.salesDate == null ? "" : payload.salesDate;
     }
 
-    private static SalesBatchBody parsePayload(String json) {
+    public static List<String> promoCodesFromPayload(String payloadJson) {
+        ValidateSalesRequest payload = parsePayload(payloadJson);
+        Set<String> codes = new LinkedHashSet<>();
+        if (payload != null && payload.items != null) {
+            for (com.macjim.saleskiosk.data.api.dto.ValidateSalesItemRequest item : payload.items) {
+                if (item != null && item.promoCode != null && !item.promoCode.isEmpty()) {
+                    codes.add(item.promoCode);
+                }
+            }
+        }
+        return new ArrayList<>(codes);
+    }
+
+    public static void applyPortalFields(BusinessDayEntity day, ValidateSalesResponse response) {
+        if (day == null || response == null) {
+            return;
+        }
+        day.serverDayStatus = response.status;
+        Long portalCents = cents(response.portalGrossAmount);
+        if (portalCents != null) {
+            day.portalAmountCents = portalCents;
+        }
+        if (response.portalQty != null) {
+            day.portalQty = response.portalQty;
+        }
+    }
+
+    public static void applyItemHints(AppDatabase db, String businessDate, ValidateSalesResponse response) {
+        if (response == null || response.promos == null || businessDate == null) {
+            return;
+        }
+        List<SaleLineEntity> lines = db.saleLineDao().linesForDate(businessDate);
+        if (lines == null || lines.isEmpty()) {
+            return;
+        }
+        for (ValidateSalesResponse.ValidateSalesPromoResponse promo : response.promos) {
+            if (promo == null || promo.items == null) {
+                continue;
+            }
+            for (ValidateSalesResponse.ValidateSalesItemResponse item : promo.items) {
+                if (item == null) {
+                    continue;
+                }
+                SaleLineEntity local = match(lines, promo.promoCode, item.barcodeNo);
+                if (local == null) {
+                    continue;
+                }
+                boolean changed = false;
+                if (item.itemId != null && !item.itemId.isEmpty()) {
+                    local.itemId = item.itemId;
+                    changed = true;
+                }
+                if (item.itemDesc != null && !item.itemDesc.isEmpty()) {
+                    local.itemName = item.itemDesc;
+                    changed = true;
+                }
+                Long system = cents(item.systemPrice);
+                if (system != null) {
+                    local.systemPriceCents = system;
+                    changed = true;
+                }
+                if (changed) {
+                    db.saleLineDao().update(local);
+                }
+                lines.remove(local);
+            }
+        }
+    }
+
+    private static SaleLineEntity match(List<SaleLineEntity> lines, String promoCode, String barcode) {
+        if (promoCode == null || barcode == null) {
+            return null;
+        }
+        for (SaleLineEntity line : lines) {
+            if (promoCode.equals(line.promoCode) && barcode.equals(line.barcode)) {
+                return line;
+            }
+        }
+        return null;
+    }
+
+    private static boolean contains(String haystack, String... needles) {
+        for (String needle : needles) {
+            if (haystack.contains(needle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static ValidateSalesRequest parsePayload(String json) {
         if (json == null || json.isEmpty()) {
             return null;
         }
         try {
-            return gson().fromJson(json, SalesBatchBody.class);
+            return gson().fromJson(json, ValidateSalesRequest.class);
         } catch (RuntimeException e) {
             return null;
         }
     }
 
-    private static String phoneNet(SalesBatchBody payload, String code) {
-        if (payload == null || payload.promos == null) {
-            return null;
-        }
-        for (SalesBatchBody.Promo promo : payload.promos) {
-            if (promo != null && code.equals(promo.promoCode)) {
-                return promo.netTotal;
-            }
-        }
-        return null;
-    }
-
-    private static BatchResponse.Promo serverPromo(BatchResponse response, String code) {
-        if (response == null || response.promos == null) {
-            return null;
-        }
-        for (BatchResponse.Promo promo : response.promos) {
-            if (promo != null && code.equals(promo.promoCode)) {
-                return promo;
-            }
-        }
-        return null;
-    }
-
-    private static DayDto.Promo dayPromo(DayDto day, String code) {
-        if (day == null || day.promos == null) {
-            return null;
-        }
-        for (DayDto.Promo promo : day.promos) {
-            if (promo != null && code.equals(promo.promoCode)) {
-                return promo;
-            }
-        }
-        return null;
-    }
-
-    private static Long cents(String money) {
-        if (money == null || money.isEmpty()) {
+    private static Long cents(BigDecimal money) {
+        if (money == null) {
             return null;
         }
         try {
-            return Money.toCentavos(Money.parse(money));
+            return Money.toCentavos(money);
         } catch (RuntimeException e) {
             return null;
         }

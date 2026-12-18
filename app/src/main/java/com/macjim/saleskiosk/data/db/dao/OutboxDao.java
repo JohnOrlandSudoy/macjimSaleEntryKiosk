@@ -39,4 +39,11 @@ public interface OutboxDao {
 
     @Query("SELECT * FROM outbox_batch ORDER BY created_at")
     LiveData<List<OutboxBatchEntity>> observeAll();
+
+    @Query("SELECT COUNT(*) > 0 FROM outbox_batch WHERE business_date = :date "
+            + "AND state IN ('QUEUED', 'SENDING')")
+    boolean hasActiveForDate(String date);
+
+    @Query("SELECT * FROM outbox_batch WHERE business_date = :date ORDER BY created_at DESC LIMIT 1")
+    OutboxBatchEntity latestForDate(String date);
 }

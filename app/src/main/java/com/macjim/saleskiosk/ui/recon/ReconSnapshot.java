@@ -37,12 +37,16 @@ public final class ReconSnapshot {
     public final List<CashierChoice> cashiers;
     public final List<DsrSnapshot.DateChoice> dates;
     public final boolean registered;
+    public final String kioskSubmitStatus;
+    public final long totalLines;
+    public final boolean submitReady;
 
     private ReconSnapshot(String storeCode, String storeName, String dateLabel, String cashierId,
                           String cashierName, long promoCents, long promoQty, Long portalCents,
                           Integer portalQty, String grossBorder, long summaryCents, long summaryCash,
                           long summaryCard, List<Row> rows, List<CashierChoice> cashiers,
-                          List<DsrSnapshot.DateChoice> dates, boolean registered) {
+                          List<DsrSnapshot.DateChoice> dates, boolean registered,
+                          String kioskSubmitStatus, long totalLines, boolean submitReady) {
         this.storeCode = storeCode;
         this.storeName = storeName;
         this.dateLabel = dateLabel;
@@ -60,6 +64,9 @@ public final class ReconSnapshot {
         this.cashiers = cashiers;
         this.dates = dates;
         this.registered = registered;
+        this.kioskSubmitStatus = kioskSubmitStatus;
+        this.totalLines = totalLines;
+        this.submitReady = submitReady;
     }
 
     public static ReconSnapshot load(AppDatabase db, LocalDate date, boolean online, boolean registered,
@@ -98,7 +105,7 @@ public final class ReconSnapshot {
                 if ("SENT".equals(row.day.status)) {
                     continue;
                 }
-                if (!"CLOSED".equals(row.day.status) || row.day.dayOff || row.lineCount < 1) {
+                if (row.lineCount < 1 || row.day.dayOff) {
                     continue;
                 }
                 long rowTotal = row.day.manualTotalCents != null ? row.day.manualTotalCents : money.cents;
@@ -132,8 +139,17 @@ public final class ReconSnapshot {
         }
         long promoCents = db.saleLineDao().sumForDate(date.toString());
         long promoQty = db.saleLineDao().qtyForDate(date.toString());
+        long totalLines = promoQty;
         Long portalCents = day == null ? null : day.portalAmountCents;
         Integer portalQty = day == null ? null : day.portalQty;
+        String kioskSubmitStatus = day == null || day.kioskSubmitStatus == null ? "" : day.kioskSubmitStatus;
+        boolean submitReady = ReconRules.canSubmitDay(
+                totalLines,
+                kioskSubmitStatus.isEmpty() ? null : kioskSubmitStatus,
+                date.toString(),
+                BusinessDates.todayManila(clock),
+                stored,
+                registered);
         return new ReconSnapshot(
                 store == null || store.storeCode == null ? "" : store.storeCode,
                 store == null || store.storeName == null ? "" : store.storeName,
@@ -151,7 +167,10 @@ public final class ReconSnapshot {
                 rows,
                 cashiers,
                 DsrSnapshot.dateChoices(db, clock, online),
-                registered);
+                registered,
+                kioskSubmitStatus,
+                totalLines,
+                submitReady);
     }
 
     private static int order(Map<String, PromoEntity> promos, PromoDayWithTotals row) {

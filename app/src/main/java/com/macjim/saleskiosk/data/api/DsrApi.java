@@ -5,11 +5,11 @@ import com.macjim.saleskiosk.data.api.dto.LoginRequest;
 import com.macjim.saleskiosk.data.api.dto.LoginResponse;
 import com.macjim.saleskiosk.data.api.dto.PromoListStoreDto;
 import com.macjim.saleskiosk.data.api.dto.StorePromoSalesResponse;
-import com.macjim.saleskiosk.data.api.dto.ValidateSalesRequest;
 import com.macjim.saleskiosk.data.api.dto.ValidateSalesResponse;
 
 import java.util.List;
 
+import okhttp3.RequestBody;
 import retrofit2.Call;
 import retrofit2.http.Body;
 import retrofit2.http.GET;
@@ -29,7 +29,7 @@ public interface DsrApi {
     @POST("daily-sales-validator/validate-sales")
     Call<ValidateSalesResponse> validateSales(
             @Header("Idempotency-Key") String idempotencyKey,
-            @Body ValidateSalesRequest body);
+            @Body RequestBody body);
 
     @GET("daily-sales-validator/day-statuses")
     Call<List<DayStatusDto>> dayStatuses(

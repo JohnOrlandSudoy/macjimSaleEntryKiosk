@@ -21,32 +21,26 @@ import com.macjim.saleskiosk.ServiceLocator;
 import com.macjim.saleskiosk.core.BusinessDates;
 import com.macjim.saleskiosk.core.Money;
 import com.macjim.saleskiosk.core.StatusMachine;
-import com.macjim.saleskiosk.sync.BatchBuilder;
 import com.macjim.saleskiosk.sync.BatchSubmit;
-import com.macjim.saleskiosk.sync.DayDataLoader;
 import com.macjim.saleskiosk.ui.common.BaseSheet;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.List;
 
-/** Reviews the promos that will be queued, then saves the batch on the phone. */
+/** Reviews the full day batch, then queues validate-sales on the phone. */
 public class SubmitReviewSheet extends BaseSheet {
 
     private static final String ARG_DATE = "date";
-    private static final String ARG_CODES = "codes";
 
-    public static SubmitReviewSheet create(String date, List<String> codes) {
+    public static SubmitReviewSheet create(String date) {
         SubmitReviewSheet sheet = new SubmitReviewSheet();
         Bundle args = new Bundle();
         args.putString(ARG_DATE, date);
-        args.putStringArrayList(ARG_CODES, new ArrayList<>(codes));
         sheet.setArguments(args);
         return sheet;
     }
 
     private String date = "";
-    private ArrayList<String> codes = new ArrayList<>();
     private TextView error;
     private View send;
     private boolean saving;
@@ -63,10 +57,6 @@ public class SubmitReviewSheet extends BaseSheet {
         super.onViewCreated(view, savedInstanceState);
         Bundle args = getArguments();
         date = args == null ? "" : args.getString(ARG_DATE, "");
-        codes = args == null ? new ArrayList<>() : args.getStringArrayList(ARG_CODES);
-        if (codes == null) {
-            codes = new ArrayList<>();
-        }
         error = view.findViewById(R.id.submit_error);
         send = view.findViewById(R.id.submit_send);
         view.findViewById(R.id.submit_cancel).setOnClickListener(v -> dismiss());
@@ -77,10 +67,8 @@ public class SubmitReviewSheet extends BaseSheet {
     private void load() {
         ServiceLocator locator = ServiceLocator.get();
         locator.executors().diskIO().execute(() -> {
-            BatchSubmit.Outcome outcome = BatchSubmit.preview(
-                    locator.database(), date, codes,
-                    locator.clock().nowManila().toInstant().toEpochMilli(),
-                    BuildConfig.VERSION_NAME);
+            LocalDate today = BusinessDates.todayManila(locator.clock());
+            BatchSubmit.Outcome outcome = BatchSubmit.preview(locator.database(), date, today);
             locator.executors().main().execute(() -> show(outcome));
         });
     }
@@ -89,7 +77,7 @@ public class SubmitReviewSheet extends BaseSheet {
         if (!isAdded() || getView() == null) {
             return;
         }
-        if (outcome == null || !outcome.ok() || outcome.loaded == null || outcome.built == null) {
+        if (outcome == null || !outcome.ok() || outcome.built == null) {
             error.setVisibility(View.VISIBLE);
             error.setText(R.string.storage_error);
             send.setEnabled(false);
@@ -101,31 +89,21 @@ public class SubmitReviewSheet extends BaseSheet {
         LinearLayout promos = getView().findViewById(R.id.submit_promos);
         TextView totals = getView().findViewById(R.id.submit_totals);
         TextView warning = getView().findViewById(R.id.submit_warning);
-        store.setText(outcome.loaded.storeName + " · " + outcome.loaded.input.storeCode);
+        store.setText(outcome.storeName + " · " + outcome.storeCode);
         LocalDate parsed = LocalDate.parse(date);
         dateView.setText(BusinessDates.headerLabel(parsed));
-        cashier.setText(getString(R.string.cashier_chip,
-                outcome.loaded.cashierName.isEmpty()
-                        ? getString(R.string.store_empty) : outcome.loaded.cashierName));
+        cashier.setVisibility(View.GONE);
         promos.removeAllViews();
-        for (DayDataLoader.PromoLine row : outcome.loaded.promos) {
-            TextView line = new TextView(requireContext());
-            String detail = row.dayOff
-                    ? getString(R.string.submit_day_off, row.name)
-                    : getString(R.string.submit_promo, row.name, row.qty,
-                    Money.toDisplay(row.netCents), Money.toDisplay(row.cashCents));
-            line.setText(detail);
-            line.setTextColor(requireContext().getColor(R.color.text_primary));
-            line.setPadding(0, 8, 0, 8);
-            promos.addView(line);
-        }
-        BatchBuilder.Built built = outcome.built;
-        totals.setText(getString(R.string.submit_totals, built.lineCount, built.qty,
-                Money.toDisplay(built.netCents), Money.toDisplay(built.cashCents)));
-        if (built.unknownItems > 0) {
-            warning.setVisibility(View.VISIBLE);
-            warning.setText(getString(R.string.submit_unknown, built.unknownItems));
-        }
+        int promoCount = outcome.promoCodes == null ? 0 : outcome.promoCodes.size();
+        TextView promoLine = new TextView(requireContext());
+        promoLine.setText(getString(R.string.submit_day_promos, promoCount));
+        promoLine.setTextColor(requireContext().getColor(R.color.text_primary));
+        promoLine.setPadding(0, 8, 0, 8);
+        promos.addView(promoLine);
+        BatchSubmit.Outcome built = outcome;
+        totals.setText(getString(R.string.submit_day_totals, built.built.lineCount,
+                Money.toDisplay(built.built.netCents)));
+        warning.setVisibility(View.GONE);
     }
 
     private void confirm() {
@@ -138,11 +116,10 @@ public class SubmitReviewSheet extends BaseSheet {
         Context app = requireContext().getApplicationContext();
         ServiceLocator locator = ServiceLocator.get();
         locator.executors().diskIO().execute(() -> {
+            long now = locator.clock().nowManila().toInstant().toEpochMilli();
+            LocalDate today = BusinessDates.todayManila(locator.clock());
             BatchSubmit.Outcome outcome = BatchSubmit.confirm(
-                    app,
-                    locator.database(), date, codes,
-                    locator.clock().nowManila().toInstant().toEpochMilli(),
-                    BuildConfig.VERSION_NAME);
+                    app, locator.database(), date, today, now);
             locator.executors().main().execute(() -> finished(outcome, network));
         });
     }
@@ -165,11 +142,17 @@ public class SubmitReviewSheet extends BaseSheet {
         }
         error.setVisibility(View.VISIBLE);
         String code = outcome == null ? "storage" : outcome.error;
-        error.setText(StatusMachine.ERR_BALANCE.equals(code)
-                ? getString(R.string.recon_help)
-                : getString(R.string.promo_status_blocked));
-        if ("storage".equals(code)) {
+        if (BatchSubmit.ERR_READY.equals(code) || BatchSubmit.ERR_DAY.equals(code)
+                || BatchSubmit.ERR_BUSY.equals(code)) {
+            error.setText(getString(R.string.recon_help));
+        } else if (StatusMachine.ERR_BALANCE.equals(code)) {
+            error.setText(getString(R.string.recon_help));
+        } else if (StatusMachine.ERR_LOCKED.equals(code)) {
+            error.setText(R.string.promo_status_blocked);
+        } else if ("storage".equals(code)) {
             error.setText(R.string.storage_error);
+        } else {
+            error.setText(R.string.promo_status_blocked);
         }
     }
 

@@ -27,6 +27,7 @@ import com.macjim.saleskiosk.data.db.entity.StoreConfigEntity;
 import com.macjim.saleskiosk.scanner.ScannerDot;
 import com.macjim.saleskiosk.sync.OutboxFix;
 import com.macjim.saleskiosk.sync.OutboxSync;
+import com.macjim.saleskiosk.sync.SyncApply;
 import com.macjim.saleskiosk.sync.SyncScheduler;
 
 import java.time.LocalDate;
@@ -119,7 +120,12 @@ public class SyncStatusFragment extends Fragment {
         TextView error = view.findViewById(R.id.sync_error);
         View fix = view.findViewById(R.id.sync_fix);
         date.setText(label(row.businessDate));
-        promos.setText(row.promoCodes);
+        String store = SyncApply.storeCode(row.payloadJson);
+        if (store.isEmpty()) {
+            promos.setText(row.promoCodes);
+        } else {
+            promos.setText(store + " · " + row.businessDate);
+        }
         state.setText(row.state);
         if (OutboxSync.NEEDS_ATTENTION.equals(row.state)) {
             state.setTextColor(ContextCompat.getColor(requireContext(), R.color.red));
@@ -132,8 +138,8 @@ public class SyncStatusFragment extends Fragment {
         if (OutboxSync.QUEUED.equals(row.state) && row.nextAttemptAt > 0) {
             next = BusinessDates.isoOffset(row.nextAttemptAt);
         }
-        String batch = row.batchId == null || row.batchId.isEmpty() ? "—" : row.batchId;
-        meta.setText(getString(R.string.sync_meta, row.attempts, next, batch));
+        String http = row.lastHttp == null ? "—" : Integer.toString(row.lastHttp);
+        meta.setText(getString(R.string.sync_meta, row.attempts, next, http));
         if (row.lastError != null && !row.lastError.isEmpty()
                 && !OutboxSync.ACCEPTED.equals(row.state)) {
             error.setVisibility(View.VISIBLE);

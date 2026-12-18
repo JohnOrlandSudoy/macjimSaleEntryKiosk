@@ -55,7 +55,7 @@ import java.util.UUID;
                 PhotoImportEntity.class,
                 PhotoImportRowEntity.class
         },
-        version = 1,
+        version = 2,
         exportSchema = true
 )
 public abstract class AppDatabase extends RoomDatabase {
@@ -92,6 +92,7 @@ public abstract class AppDatabase extends RoomDatabase {
     public static AppDatabase create(Context context) {
         return Room.databaseBuilder(context.getApplicationContext(), AppDatabase.class, NAME)
                 .addCallback(SEED)
+                .fallbackToDestructiveMigration()
                 .build();
     }
 
