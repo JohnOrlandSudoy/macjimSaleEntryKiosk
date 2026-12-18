@@ -7,7 +7,6 @@ public final class ReportDocument {
     public String storeName = "";
     public String storeLocation = "";
     public String storeCode = "";
-    public String cashierName = "";
     public String transactionDate = "";
     public String generated = "";
     public String status = "Not yet sent";

@@ -69,15 +69,18 @@ public class BadgeView extends AppCompatTextView {
             case CLOSED:
                 return R.color.closed_outline;
             case AWAIT_RECON:
+            case PARTIAL:
                 return R.color.orange;
             case PENDING:
+            case IN_PROGRESS:
                 return R.color.yellow;
             case SENT:
                 return R.color.green;
-            case DAY_OFF:
-                return R.color.purple;
+            case REJECTED:
             case OVERDUE:
                 return R.color.red;
+            case DAY_OFF:
+                return R.color.purple;
             case AWAITING_PORTAL_DATA:
                 return R.color.orange;
             case MATCHED:
@@ -101,20 +104,23 @@ public class BadgeView extends AppCompatTextView {
             case CLOSED:
                 return R.color.closed_fill;
             case AWAIT_RECON:
+            case PARTIAL:
+            case AWAITING_PORTAL_DATA:
                 return R.color.orange_light;
             case PENDING:
+            case IN_PROGRESS:
                 return R.color.yellow_light;
             case SENT:
                 return R.color.sent_fill;
             case DAY_OFF:
                 return R.color.purple_light;
+            case REJECTED:
             case OVERDUE:
+                return R.color.white;
             case MATCHED:
             case NO_DATA:
             case ROLE:
                 return R.color.white;
-            case AWAITING_PORTAL_DATA:
-                return R.color.orange_light;
             case FOR_MATCHING:
                 return R.color.green_light;
             case FORCED_MATCHED:
@@ -130,8 +136,10 @@ public class BadgeView extends AppCompatTextView {
             case CLOSED:
                 return R.color.closed_text;
             case AWAIT_RECON:
+            case PARTIAL:
                 return R.color.await_recon_text;
             case PENDING:
+            case IN_PROGRESS:
                 return R.color.pending_text;
             case SENT:
             case MATCHED:
@@ -139,6 +147,7 @@ public class BadgeView extends AppCompatTextView {
                 return R.color.green;
             case DAY_OFF:
                 return R.color.purple;
+            case REJECTED:
             case OVERDUE:
                 return R.color.red;
             case AWAITING_PORTAL_DATA:

@@ -4,6 +4,8 @@ import com.macjim.saleskiosk.core.BusinessDates;
 import com.macjim.saleskiosk.core.Money;
 import com.macjim.saleskiosk.core.StatusMachine;
 import com.macjim.saleskiosk.data.api.dto.HistoryResponse;
+import com.macjim.saleskiosk.sync.DaySubmitStatus;
+import com.macjim.saleskiosk.ui.common.BadgeKind;
 import com.macjim.saleskiosk.ui.dsr.DsrRules;
 
 import java.time.DayOfWeek;
@@ -14,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Week chips, phone-versus-dashboard rows, and whether a week may be cleared. */
+/** Week chips, kiosk/portal day badges, and whether a week may be cleared locally. */
 public final class HistoryRules {
 
     public static final int WEEK_COUNT = 8;
@@ -54,6 +56,17 @@ public final class HistoryRules {
         public Long cardCents;
     }
 
+    /** One calendar day for clear-week gating (only days with lines matter). */
+    public static final class DayClearInfo {
+        public final int lineCount;
+        public final String submitStatus;
+
+        public DayClearInfo(int lineCount, String submitStatus) {
+            this.lineCount = lineCount;
+            this.submitStatus = submitStatus == null ? "" : submitStatus;
+        }
+    }
+
     public static final class PromoBadge {
         public final String label;
         public final String status;
@@ -69,6 +82,8 @@ public final class HistoryRules {
     public static final class DayRow {
         public final LocalDate date;
         public final String label;
+        public final BadgeKind kioskBadge;
+        public final BadgeKind portalBadge;
         public final String dayStatus;
         public final long netCents;
         public final long qty;
@@ -78,10 +93,13 @@ public final class HistoryRules {
         public final boolean canOpenSales;
         public final List<PromoBadge> promos;
 
-        DayRow(LocalDate date, String label, String dayStatus, long netCents, long qty, long cashCents,
-               long cardCents, boolean unsent, boolean canOpenSales, List<PromoBadge> promos) {
+        DayRow(LocalDate date, String label, BadgeKind kioskBadge, BadgeKind portalBadge,
+               String dayStatus, long netCents, long qty, long cashCents, long cardCents,
+               boolean unsent, boolean canOpenSales, List<PromoBadge> promos) {
             this.date = date;
             this.label = label;
+            this.kioskBadge = kioskBadge;
+            this.portalBadge = portalBadge;
             this.dayStatus = dayStatus;
             this.netCents = netCents;
             this.qty = qty;
@@ -109,21 +127,86 @@ public final class HistoryRules {
         return weeks;
     }
 
-    /** Null when every promo-day is SENT. {@code unsent} or {@code empty} otherwise. */
-    public static String clearBlock(List<String> statuses) {
-        if (statuses == null || statuses.isEmpty()) {
+    /** True on Monday — show “clear last week?” reminder. */
+    public static boolean mondayClearReminder(LocalDate today) {
+        return today != null && today.getDayOfWeek() == DayOfWeek.MONDAY;
+    }
+
+    /** ISO week key for the week before {@code today}'s week. */
+    public static String lastWeekKey(LocalDate today) {
+        if (today == null) {
+            return "";
+        }
+        LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        return BusinessDates.weekKey(monday.minusWeeks(1));
+    }
+
+    /**
+     * Null when every day that has lines is SUBMITTED or SUBMITTED_ELSEWHERE.
+     * {@link #UNSENT} or {@link #EMPTY} otherwise.
+     */
+    public static String clearBlock(List<DayClearInfo> days) {
+        if (days == null || days.isEmpty()) {
             return EMPTY;
         }
-        for (String status : statuses) {
-            if (!StatusMachine.SENT.equals(status)) {
+        boolean any = false;
+        for (DayClearInfo day : days) {
+            if (day == null || day.lineCount <= 0) {
+                continue;
+            }
+            any = true;
+            if (!DaySubmitStatus.SUBMITTED.equals(day.submitStatus)
+                    && !DaySubmitStatus.SUBMITTED_ELSEWHERE.equals(day.submitStatus)) {
                 return UNSENT;
             }
         }
-        return null;
+        return any ? null : EMPTY;
     }
 
-    public static boolean unsent(String status) {
-        return !StatusMachine.SENT.equals(status);
+    /** V2-style day badge from submit status + promo rows that have lines. */
+    public static BadgeKind kioskDayBadge(String submitStatus, List<LocalPromo> promos) {
+        if (DaySubmitStatus.REJECTED.equals(submitStatus)) {
+            return BadgeKind.REJECTED;
+        }
+        if (DaySubmitStatus.SUBMITTED.equals(submitStatus)
+                || DaySubmitStatus.SUBMITTED_ELSEWHERE.equals(submitStatus)) {
+            return BadgeKind.SENT;
+        }
+        if (DaySubmitStatus.PENDING.equals(submitStatus)) {
+            return BadgeKind.IN_PROGRESS;
+        }
+        boolean anyLines = false;
+        boolean allSent = true;
+        boolean anyReady = false;
+        if (promos != null) {
+            for (LocalPromo promo : promos) {
+                if (promo == null || promo.lineCount <= 0) {
+                    continue;
+                }
+                anyLines = true;
+                String status = promo.status == null ? "" : promo.status;
+                if (!StatusMachine.SENT.equals(status)) {
+                    allSent = false;
+                }
+                if (StatusMachine.CLOSED.equals(status) || StatusMachine.AWAIT_RECON.equals(status)) {
+                    anyReady = true;
+                }
+            }
+        }
+        if (!anyLines) {
+            return BadgeKind.IN_PROGRESS;
+        }
+        if (allSent) {
+            return BadgeKind.SENT;
+        }
+        if (anyReady) {
+            return BadgeKind.PARTIAL;
+        }
+        return BadgeKind.IN_PROGRESS;
+    }
+
+    public static boolean unsent(BadgeKind kioskBadge) {
+        return kioskBadge != BadgeKind.SENT;
     }
 
     public static boolean editable(LocalDate date, LocalDate today) {
@@ -132,12 +215,12 @@ public final class HistoryRules {
                 && !date.isAfter(today);
     }
 
-    public static DayRow localDay(LocalDate date, LocalDate today, String dayStatus, List<LocalPromo> promos) {
+    public static DayRow localDay(LocalDate date, LocalDate today, String submitStatus,
+                                  String portalStatus, boolean online, List<LocalPromo> promos) {
         long net = 0L;
         long qty = 0L;
         long cash = 0L;
         long card = 0L;
-        boolean open = false;
         List<PromoBadge> badges = new ArrayList<>();
         if (promos != null) {
             for (LocalPromo promo : promos) {
@@ -145,32 +228,39 @@ public final class HistoryRules {
                 qty += DsrRules.shownQty(promo.lineCount, promo.lineQty, promo.serverQty);
                 cash += promo.cashCents == null ? 0L : promo.cashCents;
                 card += promo.cardCents == null ? 0L : promo.cardCents;
-                if (unsent(promo.status)) {
-                    open = true;
-                }
                 String label = promo.name == null || promo.name.isEmpty() ? promo.code : promo.name;
                 badges.add(new PromoBadge(label, promo.status, promo.dayOff));
             }
         }
-        return new DayRow(date, BusinessDates.headerLabel(date), dayStatus == null ? "" : dayStatus,
-                net, qty, cash, card, open, open && editable(date, today), badges);
+        BadgeKind kiosk = kioskDayBadge(submitStatus, promos);
+        BadgeKind portal = BadgeKind.portalDay(portalStatus, online);
+        boolean open = unsent(kiosk);
+        return new DayRow(date, BusinessDates.headerLabel(date), kiosk, portal,
+                portalStatus == null ? "" : portalStatus, net, qty, cash, card,
+                open, open && editable(date, today), badges);
     }
 
     public static DayRow dashboardDay(HistoryResponse.Day day, LocalDate today) {
         LocalDate date = LocalDate.parse(day.businessDate);
         List<PromoBadge> badges = new ArrayList<>();
-        boolean open = false;
+        List<LocalPromo> locals = new ArrayList<>();
         if (day.promos != null) {
             for (HistoryResponse.Promo promo : day.promos) {
                 String status = promo.status == null ? "" : promo.status;
-                if (!"APPROVED".equals(status) && unsent(status)) {
-                    open = true;
-                }
                 badges.add(new PromoBadge(promo.promoCode == null ? "" : promo.promoCode, status, promo.dayOff));
+                LocalPromo local = new LocalPromo();
+                local.code = promo.promoCode == null ? "" : promo.promoCode;
+                local.status = "APPROVED".equals(status) ? StatusMachine.SENT : status;
+                local.dayOff = promo.dayOff;
+                local.lineCount = 1;
+                locals.add(local);
             }
         }
-        return new DayRow(date, BusinessDates.headerLabel(date), day.dayStatus == null ? "" : day.dayStatus,
-                cents(day.netTotal), day.qtyTotal, cents(day.cash), cents(day.card), open, false, badges);
+        String portal = day.dayStatus == null ? "" : day.dayStatus;
+        BadgeKind kiosk = kioskDayBadge(DaySubmitStatus.SUBMITTED, locals);
+        return new DayRow(date, BusinessDates.headerLabel(date), kiosk, BadgeKind.portalDay(portal, true),
+                portal, cents(day.netTotal), day.qtyTotal, cents(day.cash), cents(day.card),
+                false, false, badges);
     }
 
     public static long cents(String money) {

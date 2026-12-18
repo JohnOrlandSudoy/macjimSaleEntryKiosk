@@ -18,7 +18,7 @@ import com.macjim.saleskiosk.ServiceLocator;
 import com.macjim.saleskiosk.data.repo.ClearRequests;
 import com.macjim.saleskiosk.ui.common.BaseSheet;
 
-/** Reason, then the clear request. The master PIN was already accepted. */
+/** Reason, then local archive. The master PIN was already accepted. */
 public class ClearWeekSheet extends BaseSheet {
 
     private static final String ARG_WEEK = "week";
@@ -53,7 +53,9 @@ public class ClearWeekSheet extends BaseSheet {
         reason = view.findViewById(R.id.clear_reason);
         error = view.findViewById(R.id.clear_error);
         view.findViewById(R.id.clear_cancel).setOnClickListener(v -> dismiss());
-        view.findViewById(R.id.clear_send).setOnClickListener(v -> send());
+        TextView send = view.findViewById(R.id.clear_send);
+        send.setText(R.string.clear_confirm);
+        send.setOnClickListener(v -> send());
     }
 
     private void send() {
@@ -68,13 +70,12 @@ public class ClearWeekSheet extends BaseSheet {
         }
         saving = true;
         String week = getArguments() == null ? "" : getArguments().getString(ARG_WEEK, "");
-        boolean network = isAdded() && getContext() != null && online();
         ServiceLocator locator = ServiceLocator.get();
         locator.executors().diskIO().execute(() -> {
             ClearRequests.Outcome outcome;
             try {
                 long now = locator.clock().nowManila().toInstant().toEpochMilli();
-                outcome = ClearRequests.request(locator.database(), locator.api(), week, text, now, network);
+                outcome = ClearRequests.request(locator.database(), locator.api(), week, text, now, false);
             } catch (RuntimeException e) {
                 outcome = new ClearRequests.Outcome("storage", null);
             }
@@ -96,27 +97,8 @@ public class ClearWeekSheet extends BaseSheet {
         Fragment parent = getParentFragment();
         dismiss();
         if (parent != null && parent.getView() != null) {
-            int message = R.string.clear_pending;
-            if ("QUEUED".equals(outcome.status)) {
-                message = R.string.clear_queued;
-            } else if ("APPROVED".equals(outcome.status)) {
-                message = R.string.clear_approved;
-            } else if ("REJECTED".equals(outcome.status)) {
-                String text = outcome.message == null || outcome.message.isEmpty()
-                        ? getString(R.string.clear_rejected) : outcome.message;
-                Snackbar.make(parent.getView(), text, Snackbar.LENGTH_LONG).show();
-                parent.onResume();
-                return;
-            }
-            Snackbar.make(parent.getView(), message, Snackbar.LENGTH_LONG).show();
+            Snackbar.make(parent.getView(), R.string.clear_approved, Snackbar.LENGTH_LONG).show();
             parent.onResume();
         }
-    }
-
-    private boolean online() {
-        android.net.ConnectivityManager connectivity = (android.net.ConnectivityManager)
-                requireContext().getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
-        android.net.Network network = connectivity == null ? null : connectivity.getActiveNetwork();
-        return network != null;
     }
 }

@@ -67,6 +67,7 @@ public class ReconFragment extends Fragment implements DatePickSheet.Host, Maste
         offline = view.findViewById(R.id.offline_label);
         dateLabel = view.findViewById(R.id.recon_date);
         cashier = view.findViewById(R.id.recon_cashier);
+        cashier.setVisibility(View.GONE);
         gross = view.findViewById(R.id.recon_gross);
         promoAmount = view.findViewById(R.id.recon_promo_amount);
         portalAmount = view.findViewById(R.id.recon_portal_amount);
@@ -82,9 +83,7 @@ public class ReconFragment extends Fragment implements DatePickSheet.Host, Maste
         });
         view.findViewById(R.id.recon_back).setOnClickListener(v -> goHome());
         dateLabel.setText(BusinessDates.headerLabel(activityDate()));
-        cashier.setText(getString(R.string.cashier_chip, getString(R.string.store_empty)));
         paintGross("");
-        cashier.setOnClickListener(v -> showCashiers());
         submit.setOnClickListener(v -> {
             if (!submit.isEnabled() || getChildFragmentManager().findFragmentByTag("master-pin") != null) {
                 return;

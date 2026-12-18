@@ -5,17 +5,13 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.pdf.PdfDocument;
-import android.text.Layout;
-import android.text.StaticLayout;
-import android.text.TextPaint;
-import android.text.TextUtils;
 
 import com.macjim.saleskiosk.core.Money;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** A4 portrait pages. Amounts stay at 2 decimals. Footer blocks are not split. */
+/** A4 portrait pages. Promo-grouped columns; phone-only manual total and cash in footer. */
 final class PdfLayout {
 
     static final int PAGE_WIDTH = 595;
@@ -24,7 +20,8 @@ final class PdfLayout {
 
     private static final float CONTENT = PAGE_WIDTH - MARGIN * 2f;
     private static final float LIMIT = PAGE_HEIGHT - MARGIN - 18f;
-    private static final float[] COL = {0f, 70f, 132f, 162f, 224f, 304f, 366f};
+    /** PROMO, BARCODE, PRICE, DISC %, QTY, LINE TOTAL */
+    private static final float[] COL = {0f, 90f, 220f, 290f, 350f, 400f};
 
     private PdfLayout() {
     }
@@ -91,16 +88,15 @@ final class PdfLayout {
         }
         Paint table = paint(regular, 8.5f);
         Paint tableBold = paint(bold, 8.5f);
-        Paint small = paint(regular, 7f);
-        Paint brand = paint(bold, 10f);
-        for (PdfRowMapper.BrandTable group : body.brands) {
-            items.add(new TextItem(group.brandName, brand, 4f, false, true));
+        Paint promoHead = paint(bold, 10f);
+        for (PdfRowMapper.PromoTable group : body.promos) {
+            items.add(new TextItem(group.promoName + " (" + group.promoCode + ")", promoHead, 4f, false, true));
             items.add(columns(tableBold, true));
             for (PdfRowMapper.Row row : group.rows) {
-                items.add(rowItem(row, table, small));
+                items.add(rowItem(row, table));
             }
-            items.add(new TextItem("Subtotal " + group.brandName + "    Qty " + group.qty
-                    + "    " + Money.toDisplay(group.netCents), tableBold, 8f, false, false));
+            items.add(new TextItem("Subtotal    Qty " + group.qty + "    " + Money.toDisplay(group.netCents),
+                    tableBold, 8f, false, false));
         }
         items.add(summary(body, bold, regular));
         items.add(promoTotals(body, bold, regular));
@@ -116,7 +112,7 @@ final class PdfLayout {
         float titleH = title.getFontSpacing();
         float subH = subtitle.getFontSpacing();
         float metaH = meta.getFontSpacing();
-        float height = titleH + subH + 8f + metaH * 3f + 12f;
+        float height = titleH + subH + 8f + metaH * 2f + 12f;
         return new Item() {
             @Override
             public float height() {
@@ -139,7 +135,6 @@ final class PdfLayout {
                 drawCenter(canvas, sub, subtitle, top + titleH);
                 float y = top + titleH + subH + 8f;
                 String location = "Store location: " + text(report.storeLocation);
-                String cashier = "Cashier: " + text(report.cashierName);
                 String when = "Transaction date: " + text(report.transactionDate);
                 String code = "Store code: " + text(report.storeCode);
                 String generated = "Generated: " + text(report.generated);
@@ -147,17 +142,16 @@ final class PdfLayout {
                 canvas.drawText(location, MARGIN, baseline(meta, y), meta);
                 canvas.drawText(code, MARGIN + CONTENT * 0.55f, baseline(meta, y), meta);
                 y += metaH;
-                canvas.drawText(cashier, MARGIN, baseline(meta, y), meta);
+                canvas.drawText(when, MARGIN, baseline(meta, y), meta);
                 canvas.drawText(generated, MARGIN + CONTENT * 0.55f, baseline(meta, y), meta);
                 y += metaH;
-                canvas.drawText(when, MARGIN, baseline(meta, y), meta);
-                canvas.drawText(status, MARGIN + CONTENT * 0.55f, baseline(meta, y), meta);
+                canvas.drawText(status, MARGIN, baseline(meta, y), meta);
             }
         };
     }
 
     private static Item columns(Paint paint, boolean header) {
-        String[] labels = {"PROMO", "CATEGORY", "QTY", "PRICE", "STOCK NO.", "CUSTOMER STATUS", "CUSTOMER PROFILE"};
+        String[] labels = {"PROMO", "BARCODE", "PRICE", "DISC %", "QTY", "LINE TOTAL"};
         float height = paint.getFontSpacing() + 4f;
         return new Item() {
             @Override
@@ -182,7 +176,7 @@ final class PdfLayout {
                     float x = MARGIN + COL[i];
                     float width = columnWidth(i);
                     String label = labels[i];
-                    if (i == 2 || i == 3) {
+                    if (i >= 2) {
                         x = MARGIN + COL[i] + width - paint.measureText(label);
                     }
                     canvas.drawText(label, x, line, paint);
@@ -191,17 +185,8 @@ final class PdfLayout {
         };
     }
 
-    private static Item rowItem(PdfRowMapper.Row row, Paint paint, Paint small) {
-        TextPaint profilePaint = new TextPaint(paint);
-        int profileWidth = Math.max(1, Math.round(columnWidth(6)));
-        StaticLayout profile = StaticLayout.Builder.obtain(row.profile, 0, row.profile.length(), profilePaint, profileWidth)
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setMaxLines(3)
-                .setEllipsize(TextUtils.TruncateAt.END)
-                .build();
-        float textH = paint.getFontSpacing();
-        float priceH = textH + (row.discountPct > 0 ? small.getFontSpacing() : 0f);
-        float height = Math.max(textH, Math.max(priceH, profile.getHeight())) + 4f;
+    private static Item rowItem(PdfRowMapper.Row row, Paint paint) {
+        float height = paint.getFontSpacing() + 4f;
         return new Item() {
             @Override
             public float height() {
@@ -222,21 +207,11 @@ final class PdfLayout {
             public void draw(Canvas canvas, float top) {
                 float line = baseline(paint, top);
                 clip(canvas, 0, top, row.promoName, paint, line, false);
-                clip(canvas, 1, top, row.category, paint, line, false);
-                clip(canvas, 2, top, Integer.toString(row.qty), paint, line, true);
-                clip(canvas, 3, top, row.price, paint, line, true);
-                if (row.discountPct > 0) {
-                    String discount = "(-" + row.discountPct + "%)";
-                    float x = MARGIN + COL[3] + columnWidth(3) - small.measureText(discount);
-                    canvas.drawText(discount, x, line + paint.getFontSpacing(), small);
-                }
-                clip(canvas, 4, top, row.stockNo, paint, line, false);
-                clip(canvas, 5, top, row.customerStatus, paint, line, false);
-                canvas.save();
-                canvas.translate(MARGIN + COL[6], top);
-                canvas.clipRect(0, 0, columnWidth(6), height);
-                profile.draw(canvas);
-                canvas.restore();
+                clip(canvas, 1, top, row.barcode, paint, line, false);
+                clip(canvas, 2, top, row.price, paint, line, true);
+                clip(canvas, 3, top, Integer.toString(row.discountPct), paint, line, true);
+                clip(canvas, 4, top, Integer.toString(row.qty), paint, line, true);
+                clip(canvas, 5, top, Money.toDisplay(row.lineTotalCents), paint, line, true);
             }
         };
     }
@@ -244,7 +219,7 @@ final class PdfLayout {
     private static Item summary(PdfRowMapper.Report body, Typeface bold, Typeface regular) {
         Paint head = paint(bold, 10f);
         Paint text = paint(regular, 10f);
-        float height = head.getFontSpacing() + text.getFontSpacing() * (body.unreconciled.isEmpty() ? 3f : 4f) + 8f;
+        float height = head.getFontSpacing() + text.getFontSpacing() * 4f + 8f;
         return new Item() {
             @Override
             public float height() {
@@ -268,13 +243,11 @@ final class PdfLayout {
                 y += head.getFontSpacing();
                 canvas.drawText("Total " + Money.toDisplay(body.netCents), MARGIN, baseline(text, y), text);
                 y += text.getFontSpacing();
-                canvas.drawText("Cash " + Money.toDisplay(body.cashCents), MARGIN, baseline(text, y), text);
+                canvas.drawText("Manual total " + Money.toDisplay(body.manualTotalCents)
+                        + " (on phone only)", MARGIN, baseline(text, y), text);
                 y += text.getFontSpacing();
-                canvas.drawText("Card " + Money.toDisplay(body.cardCents), MARGIN, baseline(text, y), text);
-                if (!body.unreconciled.isEmpty()) {
-                    y += text.getFontSpacing();
-                    canvas.drawText("* not yet reconciled: " + join(body.unreconciled), MARGIN, baseline(text, y), text);
-                }
+                canvas.drawText("Cash " + Money.toDisplay(body.cashCents)
+                        + " (on phone only)", MARGIN, baseline(text, y), text);
             }
         };
     }
@@ -282,7 +255,7 @@ final class PdfLayout {
     private static Item promoTotals(PdfRowMapper.Report body, Typeface bold, Typeface regular) {
         Paint head = paint(bold, 10f);
         Paint text = paint(regular, 10f);
-        float height = head.getFontSpacing() + text.getFontSpacing() * Math.max(1, body.promos.size()) + 8f;
+        float height = head.getFontSpacing() + text.getFontSpacing() * Math.max(1, body.promoTotals.size()) + 8f;
         return new Item() {
             @Override
             public float height() {
@@ -304,11 +277,11 @@ final class PdfLayout {
                 float y = top;
                 canvas.drawText("PROMO TOTAL SALES", MARGIN, baseline(head, y), head);
                 y += head.getFontSpacing();
-                if (body.promos.isEmpty()) {
+                if (body.promoTotals.isEmpty()) {
                     canvas.drawText("\u2014", MARGIN, baseline(text, y), text);
                     return;
                 }
-                for (PdfRowMapper.PromoTotal promo : body.promos) {
+                for (PdfRowMapper.PromoTotal promo : body.promoTotals) {
                     canvas.drawText(promo.text, MARGIN, baseline(text, y), text);
                     y += text.getFontSpacing();
                 }
@@ -347,17 +320,6 @@ final class PdfLayout {
 
     private static String text(String value) {
         return value == null || value.isEmpty() ? "\u2014" : value;
-    }
-
-    private static String join(List<String> names) {
-        StringBuilder out = new StringBuilder();
-        for (String name : names) {
-            if (out.length() > 0) {
-                out.append(", ");
-            }
-            out.append(name);
-        }
-        return out.toString();
     }
 
     private static Paint paint(Typeface face, float size) {

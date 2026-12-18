@@ -89,6 +89,7 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
         dayMoney = view.findViewById(R.id.dsr_money);
         dayQty = view.findViewById(R.id.dsr_qty);
         cashier = view.findViewById(R.id.dsr_cashier);
+        cashier.setVisibility(View.GONE);
         notice = view.findViewById(R.id.dsr_notice);
         empty = view.findViewById(R.id.dsr_empty);
         reconNote = view.findViewById(R.id.dsr_recon_note);
@@ -113,7 +114,6 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
                 new DatePickSheet().show(getChildFragmentManager(), "date"));
         view.findViewById(R.id.dsr_close).setOnClickListener(v -> home());
         refresh.setOnClickListener(v -> refresh());
-        cashier.setOnClickListener(v -> showCashiers());
         addPromo.setOnClickListener(v -> {
             if (getChildFragmentManager().findFragmentByTag("master-pin") == null) {
                 new MasterPinSheet().show(getChildFragmentManager(), "master-pin");

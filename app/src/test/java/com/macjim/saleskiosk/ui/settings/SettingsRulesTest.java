@@ -19,16 +19,10 @@ public class SettingsRulesTest {
 
     @Test
     public void baseUrl() {
-        assertEquals("https://staging.example/api/kiosk/v1/",
-                SettingsRules.baseUrl("https://staging.example/api/kiosk/v1", true));
+        assertEquals("https://staging.example/api/",
+                SettingsRules.baseUrl("https://staging.example/api", true));
         assertNull(SettingsRules.baseUrl("http://staging.example/api/", true));
         assertNull(SettingsRules.baseUrl("http://10.0.2.2:8080/", false));
-    }
-
-    @Test
-    public void maskToken() {
-        assertEquals("", SettingsRules.maskToken(""));
-        assertEquals("••••q9", SettingsRules.maskToken("kdt_live_7Ycq9"));
     }
 
     @Test

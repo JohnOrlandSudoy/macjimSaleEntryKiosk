@@ -7,13 +7,17 @@ import com.macjim.saleskiosk.data.db.entity.BusinessDayEntity;
 
 import java.time.LocalDate;
 
-/** Deletes one week's local sales after the server has approved the clear. The audit log stays. */
+/** Deletes one week's local sales after master-PIN clear. The audit log stays. */
 public final class ClearArchive {
 
     private ClearArchive() {
     }
 
     public static void apply(AppDatabase db, String weekKey, long now) {
+        apply(db, weekKey, now, "");
+    }
+
+    public static void apply(AppDatabase db, String weekKey, long now, String reason) {
         LocalDate start = BusinessDates.mondayOf(weekKey);
         if (start == null) {
             return;
@@ -32,7 +36,11 @@ public final class ClearArchive {
         AuditLogEntity audit = new AuditLogEntity();
         audit.at = now;
         audit.type = "CLEAR_WEEK";
-        audit.detail = weekKey + " APPROVED";
+        String detail = weekKey + " LOCAL";
+        if (reason != null && !reason.isEmpty()) {
+            detail = detail + " · " + reason;
+        }
+        audit.detail = detail;
         db.auditDao().insert(audit);
     }
 }

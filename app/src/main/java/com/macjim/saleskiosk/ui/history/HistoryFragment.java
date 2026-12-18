@@ -30,12 +30,13 @@ import com.macjim.saleskiosk.ui.pin.MasterPinSheet;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Week totals from the dashboard when online, otherwise from this phone. Clear week needs the master PIN. */
+/** Week totals from this phone; portal chips when online. Clear week needs the master PIN. */
 public class HistoryFragment extends Fragment implements MasterPinSheet.Host {
 
     private HistoryViewModel model;
     private LinearLayout weeks;
     private LinearLayout days;
+    private LinearLayout mondayBanner;
     private TextView source;
     private TextView unsent;
     private TextView totals;
@@ -45,6 +46,7 @@ public class HistoryFragment extends Fragment implements MasterPinSheet.Host {
     private View clear;
     private HistoryScreen screen = new HistoryScreen();
     private List<HistoryRules.WeekChip> chips = HistoryRules.recentWeeks(LocalDate.now());
+    private String pendingClearWeek = "";
 
     @Nullable
     @Override
@@ -59,6 +61,7 @@ public class HistoryFragment extends Fragment implements MasterPinSheet.Host {
         model = new ViewModelProvider(this).get(HistoryViewModel.class);
         weeks = view.findViewById(R.id.history_weeks);
         days = view.findViewById(R.id.history_days);
+        mondayBanner = view.findViewById(R.id.history_monday_banner);
         source = view.findViewById(R.id.history_source);
         unsent = view.findViewById(R.id.history_unsent);
         totals = view.findViewById(R.id.history_totals);
@@ -66,7 +69,8 @@ public class HistoryFragment extends Fragment implements MasterPinSheet.Host {
         empty = view.findViewById(R.id.history_empty);
         offline = view.findViewById(R.id.offline_label);
         clear = view.findViewById(R.id.history_clear);
-        clear.setOnClickListener(v -> askClear());
+        clear.setOnClickListener(v -> askClearCurrent());
+        view.findViewById(R.id.history_clear_last_week).setOnClickListener(v -> clearLastWeek());
         view.findViewById(R.id.history_back).setOnClickListener(v -> {
             if (getActivity() instanceof KioskActivity) {
                 ((KioskActivity) getActivity()).showHome();
@@ -100,6 +104,7 @@ public class HistoryFragment extends Fragment implements MasterPinSheet.Host {
         if (model.weekKey().isEmpty()) {
             model.weekKey(chips.get(0).key);
         }
+        mondayBanner.setVisibility(HistoryRules.mondayClearReminder(today) ? View.VISIBLE : View.GONE);
         paintChips();
         load();
     }
@@ -109,25 +114,59 @@ public class HistoryFragment extends Fragment implements MasterPinSheet.Host {
         if (getChildFragmentManager().findFragmentByTag("clear-week") != null) {
             return;
         }
-        ClearWeekSheet.create(model.weekKey()).show(getChildFragmentManager(), "clear-week");
+        String week = pendingClearWeek.isEmpty() ? model.weekKey() : pendingClearWeek;
+        pendingClearWeek = "";
+        ClearWeekSheet.create(week).show(getChildFragmentManager(), "clear-week");
     }
 
-    private void askClear() {
-        if ("QUEUED".equals(screen.clearStatus) || "PENDING_APPROVAL".equals(screen.clearStatus)) {
+    private void askClearCurrent() {
+        askClearWithBlock(model.weekKey(), screen.clearBlock, screen.clearStatus);
+    }
+
+    private void clearLastWeek() {
+        LocalDate today = BusinessDates.todayManila(ServiceLocator.get().clock());
+        String last = HistoryRules.lastWeekKey(today);
+        model.weekKey(last);
+        paintChips();
+        ServiceLocator locator = ServiceLocator.get();
+        boolean network = online();
+        locator.executors().diskIO().execute(() -> {
+            HistoryScreen ready;
+            String store = "";
+            try {
+                ready = HistoryLoader.load(locator.database(), locator.api(), last, today, network);
+                if (locator.database().configDao().getStore() != null) {
+                    store = locator.database().configDao().getStore().storeCode;
+                }
+            } catch (RuntimeException e) {
+                ready = new HistoryScreen();
+            }
+            HistoryScreen shown = ready;
+            String code = store == null ? "" : store;
+            locator.executors().main().execute(() -> {
+                show(shown, code);
+                askClearWithBlock(last, shown.clearBlock, shown.clearStatus);
+            });
+        });
+    }
+
+    private void askClearWithBlock(String weekKey, String clearBlock, String clearStatus) {
+        if ("QUEUED".equals(clearStatus) || "PENDING_APPROVAL".equals(clearStatus)) {
             snack(R.string.clear_pending);
             return;
         }
-        if (HistoryRules.UNSENT.equals(screen.clearBlock)) {
+        if (HistoryRules.UNSENT.equals(clearBlock)) {
             snack(R.string.week_unsent);
             return;
         }
-        if (HistoryRules.EMPTY.equals(screen.clearBlock)) {
+        if (HistoryRules.EMPTY.equals(clearBlock)) {
             snack(R.string.history_empty);
             return;
         }
         if (getChildFragmentManager().findFragmentByTag("master-pin") != null) {
             return;
         }
+        pendingClearWeek = weekKey == null ? "" : weekKey;
         new MasterPinSheet().show(getChildFragmentManager(), "master-pin");
     }
 
@@ -171,7 +210,7 @@ public class HistoryFragment extends Fragment implements MasterPinSheet.Host {
         }
         unsent.setVisibility(anyUnsent ? View.VISIBLE : View.GONE);
         totals.setText(getString(R.string.history_totals, ready.qty, Money.toDisplay(ready.netCents),
-                Money.toDisplay(ready.cashCents), Money.toDisplay(ready.cardCents)));
+                Money.toDisplay(ready.cashCents)));
         if (ready.cleared || "APPROVED".equals(ready.clearStatus)) {
             clearState.setVisibility(View.VISIBLE);
             clearState.setText(R.string.clear_approved);
@@ -183,23 +222,29 @@ public class HistoryFragment extends Fragment implements MasterPinSheet.Host {
         }
         days.removeAllViews();
         LayoutInflater inflater = LayoutInflater.from(requireContext());
-        boolean dashboard = HistoryRules.DASHBOARD.equals(ready.source);
         for (HistoryRules.DayRow day : ready.days) {
-            days.addView(dayView(inflater, day, dashboard));
+            days.addView(dayView(inflater, day));
         }
         empty.setVisibility(ready.days.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
-    private View dayView(LayoutInflater inflater, HistoryRules.DayRow day, boolean dashboard) {
+    private View dayView(LayoutInflater inflater, HistoryRules.DayRow day) {
         View view = inflater.inflate(R.layout.item_history_day, days, false);
         TextView label = view.findViewById(R.id.history_day_label);
         BadgeView badge = view.findViewById(R.id.history_day_badge);
+        BadgeView portal = view.findViewById(R.id.history_day_portal);
         TextView money = view.findViewById(R.id.history_day_money);
         LinearLayout promos = view.findViewById(R.id.history_day_promos);
         label.setText(day.unsent ? day.label + " · " + getString(R.string.history_unsent) : day.label);
-        badge.setKind(BadgeKind.day(day.dayStatus, dashboard || !day.dayStatus.isEmpty()));
+        badge.setKind(day.kioskBadge == null ? BadgeKind.IN_PROGRESS : day.kioskBadge);
+        if (day.portalBadge != null) {
+            portal.setVisibility(View.VISIBLE);
+            portal.setKind(day.portalBadge);
+        } else {
+            portal.setVisibility(View.GONE);
+        }
         money.setText(getString(R.string.history_day_money, Money.toDisplay(day.netCents), day.qty,
-                Money.toDisplay(day.cashCents), Money.toDisplay(day.cardCents)));
+                Money.toDisplay(day.cashCents)));
         for (HistoryRules.PromoBadge promo : day.promos) {
             LinearLayout line = new LinearLayout(requireContext());
             line.setOrientation(LinearLayout.HORIZONTAL);
@@ -225,12 +270,16 @@ public class HistoryFragment extends Fragment implements MasterPinSheet.Host {
         }
         StringBuilder body = new StringBuilder();
         body.append(getString(R.string.history_day_money, Money.toDisplay(day.netCents), day.qty,
-                Money.toDisplay(day.cashCents), Money.toDisplay(day.cardCents)));
+                Money.toDisplay(day.cashCents)));
+        if (day.kioskBadge != null) {
+            body.append("\n").append(day.kioskBadge.label);
+        }
+        if (day.portalBadge != null) {
+            body.append(" · ").append(day.portalBadge.label);
+        }
         for (HistoryRules.PromoBadge promo : day.promos) {
             body.append("\n").append(promo.label);
-            if (promo.dayOff) {
-                body.append(" · DAY OFF");
-            } else if (promo.status != null && !promo.status.isEmpty()) {
+            if (promo.status != null && !promo.status.isEmpty()) {
                 body.append(" · ").append(promo.status);
             }
         }

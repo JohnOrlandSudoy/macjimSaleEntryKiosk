@@ -2,12 +2,14 @@ package com.macjim.saleskiosk.ui.history;
 
 import com.macjim.saleskiosk.core.BusinessDates;
 import com.macjim.saleskiosk.data.api.DsrApi;
+import com.macjim.saleskiosk.data.api.dto.DayStatusDto;
 import com.macjim.saleskiosk.data.db.AppDatabase;
 import com.macjim.saleskiosk.data.db.entity.BusinessDayEntity;
 import com.macjim.saleskiosk.data.db.entity.ClearRequestEntity;
 import com.macjim.saleskiosk.data.db.entity.PromoDayEntity;
 import com.macjim.saleskiosk.data.db.entity.PromoEntity;
 import com.macjim.saleskiosk.data.db.entity.SaleLineEntity;
+import com.macjim.saleskiosk.data.db.entity.StoreConfigEntity;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -16,10 +18,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Phone-only history until Step A5 wires Joy day-statuses.
- * {@code api} is unused but kept so call sites stay stable.
- */
+import retrofit2.Response;
+
+/** Phone history plus Joy day-statuses portal chips when online. */
 public final class HistoryLoader {
 
     private HistoryLoader() {
@@ -32,20 +33,33 @@ public final class HistoryLoader {
             return screen;
         }
         LocalDate end = start.plusDays(6);
-        List<String> statuses = new ArrayList<>();
-        Map<String, List<HistoryRules.LocalPromo>> byDate = phonePromos(db, start, end, statuses);
-        screen.clearBlock = HistoryRules.clearBlock(statuses);
-        ClearRequestEntity request = db.clearRequestDao().latest(weekKey);
-        if (request != null) {
-            screen.clearStatus = request.status == null ? "" : request.status;
-            screen.clearReason = request.reason == null ? "" : request.reason;
-        }
+        Map<String, List<HistoryRules.LocalPromo>> byDate = phonePromos(db, start, end);
+        Map<String, String> portalByDate = online ? fetchPortalStatuses(db, api, start, end) : Collections.emptyMap();
+
+        List<HistoryRules.DayClearInfo> clearInfos = new ArrayList<>();
         List<String> dates = new ArrayList<>(byDate.keySet());
         Collections.sort(dates);
         for (String iso : dates) {
             BusinessDayEntity day = db.businessDayDao().get(iso);
-            String status = day == null || day.serverDayStatus == null ? "" : day.serverDayStatus;
-            screen.days.add(HistoryRules.localDay(LocalDate.parse(iso), today, status, byDate.get(iso)));
+            String submit = day == null || day.kioskSubmitStatus == null ? "" : day.kioskSubmitStatus;
+            int lines = 0;
+            List<HistoryRules.LocalPromo> promos = byDate.get(iso);
+            if (promos != null) {
+                for (HistoryRules.LocalPromo promo : promos) {
+                    lines += promo.lineCount;
+                }
+            }
+            clearInfos.add(new HistoryRules.DayClearInfo(lines, submit));
+            String portal = portalByDate.containsKey(iso) ? portalByDate.get(iso) : null;
+            screen.days.add(HistoryRules.localDay(LocalDate.parse(iso), today, submit, portal, online, promos));
+        }
+        screen.clearBlock = HistoryRules.clearBlock(clearInfos);
+
+        ClearRequestEntity request = db.clearRequestDao().latest(weekKey);
+        if (request != null) {
+            screen.clearStatus = request.status == null ? "" : request.status;
+            screen.clearReason = request.reason == null ? "" : request.reason;
+            screen.cleared = "APPROVED".equals(screen.clearStatus);
         }
         screen.source = HistoryRules.PHONE;
         screen.netCents = HistoryRules.sumNet(screen.days);
@@ -57,8 +71,42 @@ public final class HistoryLoader {
         return screen;
     }
 
+    private static Map<String, String> fetchPortalStatuses(AppDatabase db, DsrApi api, LocalDate start,
+                                                           LocalDate end) {
+        Map<String, String> out = new HashMap<>();
+        if (api == null || db == null) {
+            return out;
+        }
+        StoreConfigEntity store = db.configDao().getStore();
+        String code = store == null || store.storeCode == null ? "" : store.storeCode.trim();
+        if (code.isEmpty()) {
+            return out;
+        }
+        try {
+            Response<List<DayStatusDto>> response = api.dayStatuses(
+                    code, start.toString(), end.toString()).execute();
+            if (!response.isSuccessful() || response.body() == null) {
+                return out;
+            }
+            for (DayStatusDto row : response.body()) {
+                if (row == null || row.date == null || row.date.isEmpty() || row.status == null) {
+                    continue;
+                }
+                out.put(row.date, row.status);
+                BusinessDayEntity day = db.businessDayDao().get(row.date);
+                if (day != null) {
+                    day.serverDayStatus = row.status;
+                    db.businessDayDao().upsert(day);
+                }
+            }
+        } catch (Exception ignored) {
+            // Offline / transport — portal chips stay hidden.
+        }
+        return out;
+    }
+
     private static Map<String, List<HistoryRules.LocalPromo>> phonePromos(AppDatabase db, LocalDate start,
-                                                                          LocalDate end, List<String> statuses) {
+                                                                          LocalDate end) {
         Map<String, String> names = new HashMap<>();
         List<PromoEntity> configured = db.configDao().promos();
         if (configured != null) {
@@ -72,7 +120,6 @@ public final class HistoryLoader {
             return byDate;
         }
         for (PromoDayEntity entity : days) {
-            statuses.add(entity.status);
             HistoryRules.LocalPromo promo = new HistoryRules.LocalPromo();
             promo.code = entity.promoCode;
             String name = names.get(entity.promoCode);

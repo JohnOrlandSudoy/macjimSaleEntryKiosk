@@ -18,16 +18,6 @@ public final class SettingsRules {
     private SettingsRules() {
     }
 
-    /** Last two characters stay visible. An empty token is not registered. */
-    public static String maskToken(String token) {
-        if (token == null || token.trim().isEmpty()) {
-            return "";
-        }
-        String value = token.trim();
-        String tail = value.length() <= 2 ? value : value.substring(value.length() - 2);
-        return "••••" + tail;
-    }
-
     /** Live and this client both require https. A trailing slash is added. */
     public static String baseUrl(String raw, boolean live) {
         if (raw == null) {
@@ -41,22 +31,6 @@ public final class SettingsRules {
             return null;
         }
         return trimmed.endsWith("/") ? trimmed : trimmed + "/";
-    }
-
-    public static boolean pairingCode(String code) {
-        return code != null && code.matches("[0-9]{6}");
-    }
-
-    /** Null when the pasted token can be stored. The value itself is not logged. */
-    public static String pastedToken(String raw) {
-        if (raw == null) {
-            return null;
-        }
-        String trimmed = raw.trim();
-        if (trimmed.isEmpty() || trimmed.indexOf('•') >= 0 || trimmed.indexOf(' ') >= 0) {
-            return null;
-        }
-        return trimmed;
     }
 
     /** {@code digits} or {@code mismatch}. Null when the three entries are usable. */
