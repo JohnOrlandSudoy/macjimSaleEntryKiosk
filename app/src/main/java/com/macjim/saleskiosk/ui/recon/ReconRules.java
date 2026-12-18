@@ -12,18 +12,19 @@ public final class ReconRules {
     private ReconRules() {
     }
 
-    public static boolean ready(String status, long totalCents, Long cashCents, Long cardCents) {
-        return "CLOSED".equals(status) && balanced(totalCents, cashCents, cardCents);
+    public static boolean ready(String status, long totalCents, Long cashCents) {
+        return "CLOSED".equals(status) && balanced(totalCents, cashCents);
     }
 
-    public static boolean balanced(long totalCents, Long cashCents, Long cardCents) {
+    /** Match when typed cash equals the promo total in centavos. */
+    public static boolean balanced(long totalCents, Long cashCents) {
         if (cashCents == null) {
             return false;
         }
         return cashCents == totalCents;
     }
 
-    public static long difference(long totalCents, Long cashCents, Long cardCents) {
+    public static long difference(long totalCents, Long cashCents) {
         long cash = cashCents == null ? 0L : cashCents;
         long diff = totalCents - cash;
         return diff < 0 ? -diff : diff;

@@ -97,16 +97,18 @@ final class PromoCardViewHolder extends RecyclerView.ViewHolder {
         }
         for (SaleLineEntity line : card.lines) {
             View row = inflater.inflate(R.layout.item_promo_line, lines, false);
-            TextView stock = row.findViewById(R.id.line_stock);
+            TextView title = row.findViewById(R.id.line_stock);
             TextView detail = row.findViewById(R.id.line_detail);
-            stock.setText(line.stockNo + "  " + line.itemName);
+            String barcode = line.barcode == null || line.barcode.isEmpty()
+                    ? lines.getContext().getString(R.string.store_empty) : line.barcode;
+            title.setText(barcode);
             String disc = line.discountPct > 0
                     ? lines.getContext().getString(R.string.line_disc, line.discountPct) : "";
             detail.setText(lines.getContext().getString(
                     R.string.line_detail,
                     Money.toDisplay(line.unitPriceCents),
-                    line.qty,
                     disc,
+                    line.qty,
                     Money.toDisplay(line.lineTotalCents)));
             row.setOnClickListener(v -> clicks.line(card, line));
             lines.addView(row);

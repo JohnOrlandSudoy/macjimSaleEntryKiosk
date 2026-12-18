@@ -125,13 +125,13 @@ public class ReconPromoSheet extends BaseSheet {
         }
         cashView.setText(getString(R.string.recon_cash, money(cash)));
         Long cashCents = cash.cents();
-        boolean balanced = ReconRules.balanced(total, cashCents, null);
+        boolean balanced = ReconRules.balanced(total, cashCents);
         if (balanced) {
             diff.setText(R.string.recon_balanced);
             diff.setTextColor(ContextCompat.getColor(requireContext(), R.color.green));
         } else {
             diff.setText(getString(R.string.recon_diff, Money.toDisplay(
-                    ReconRules.difference(total, cashCents, null))));
+                    ReconRules.difference(total, cashCents))));
             diff.setTextColor(ContextCompat.getColor(requireContext(), R.color.red));
         }
     }

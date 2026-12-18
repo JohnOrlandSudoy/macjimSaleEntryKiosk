@@ -11,11 +11,11 @@ public class ReconRulesTest {
 
     @Test
     public void onlyABalancedClosedRowIsReady() {
-        assertTrue(ReconRules.ready("CLOSED", 1000L, 1000L, null));
-        assertFalse(ReconRules.ready("CLOSED", 1000L, 900L, null));
-        assertFalse(ReconRules.ready("AWAIT_RECON", 1000L, 1000L, 0L));
-        assertFalse(ReconRules.ready("CLOSED", 1000L, null, null));
-        assertEquals(100L, ReconRules.difference(1000L, 900L, null));
+        assertTrue(ReconRules.ready("CLOSED", 1000L, 1000L));
+        assertFalse(ReconRules.ready("CLOSED", 1000L, 900L));
+        assertFalse(ReconRules.ready("AWAIT_RECON", 1000L, 1000L));
+        assertFalse(ReconRules.ready("CLOSED", 1000L, null));
+        assertEquals(100L, ReconRules.difference(1000L, 900L));
     }
 
     @Test

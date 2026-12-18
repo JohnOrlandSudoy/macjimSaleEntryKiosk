@@ -130,9 +130,13 @@ public class ClosePromoSheet extends BaseSheet {
             net += line.lineTotalCents;
             qty += line.qty;
             TextView row = new TextView(requireContext());
-            String label = line.barcode == null || line.barcode.isEmpty() ? "" : line.barcode;
-            row.setText(getString(R.string.close_line, label,
-                    line.itemName == null ? "" : line.itemName, line.qty, Money.toDisplay(line.lineTotalCents)));
+            String barcode = line.barcode == null || line.barcode.isEmpty()
+                    ? getString(R.string.store_empty) : line.barcode;
+            String disc = line.discountPct > 0
+                    ? getString(R.string.line_disc, line.discountPct) : "";
+            row.setText(getString(R.string.close_line, barcode,
+                    Money.toDisplay(line.unitPriceCents), disc, line.qty,
+                    Money.toDisplay(line.lineTotalCents)));
             row.setTextColor(requireContext().getColor(R.color.text_primary));
             row.setPadding(0, 12, 0, 12);
             lines.addView(row);

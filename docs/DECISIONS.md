@@ -134,4 +134,4 @@ Choices made where the build spec did not name a type or a file.
 
 - Line entry is barcode (max 20), price, discount chips, and qty fixed at 1. Close promo requires a manual total on the numpad that matches system net in centavos; that value is stored as `manual_total_c` on close only.
 - Sales date is persisted in `setting` (`sales_date`, `sales_date_day`), survives lock/unlock, and rolls to today after Manila midnight. Pick Date lists ~two months back and accepts typed `YYYY-MM-DD`.
-- Recon is cash-only for CLOSED promos with lines; save recon keeps status CLOSED. Submit accepts balanced CLOSED (and legacy balanced AWAIT_RECON day-off). Editing a CLOSED promo silently reopens via `PromoActions.reopen` without a Reopen button.
+- Recon is cash-only for CLOSED promos with lines; match is typed cash equals promo total (centavos). UI copy has no Card field and no Cash + Card rule. Save recon keeps status CLOSED. Submit accepts balanced CLOSED (and legacy balanced AWAIT_RECON day-off). Editing a CLOSED promo silently reopens via `PromoActions.reopen` without a Reopen button. Promo card lines show barcode, price, discount, qty, and line total (no stock number).

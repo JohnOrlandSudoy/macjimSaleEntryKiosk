@@ -208,8 +208,7 @@ public class ReconFragment extends Fragment implements DatePickSheet.Host, Maste
         empty.setVisibility(ready.rows.isEmpty() ? View.VISIBLE : View.GONE);
         summary.setText(getString(R.string.recon_summary,
                 Money.toDisplay(ready.summaryCents),
-                Money.toDisplay(ready.summaryCash),
-                Money.toDisplay(ready.summaryCard)));
+                Money.toDisplay(ready.summaryCash)));
         applySubmit(readyCount);
     }
 
@@ -233,14 +232,14 @@ public class ReconFragment extends Fragment implements DatePickSheet.Host, Maste
         badge.setKind(BadgeKind.promo(row.status, row.dayOff));
         long cash = row.cashCents == null ? 0L : row.cashCents;
         money.setText(getString(R.string.recon_row_money,
-                Money.toDisplay(row.netCents), Money.toDisplay(cash), Money.toDisplay(0L)));
-        boolean balanced = ReconRules.balanced(row.netCents, row.cashCents, null);
+                Money.toDisplay(row.netCents), Money.toDisplay(cash)));
+        boolean balanced = ReconRules.balanced(row.netCents, row.cashCents);
         if (balanced) {
             balance.setText(R.string.recon_balanced);
             balance.setTextColor(ContextCompat.getColor(requireContext(), R.color.green));
         } else {
             balance.setText(getString(R.string.recon_diff,
-                    Money.toDisplay(ReconRules.difference(row.netCents, row.cashCents, null))));
+                    Money.toDisplay(ReconRules.difference(row.netCents, row.cashCents))));
             balance.setTextColor(ContextCompat.getColor(requireContext(), R.color.red));
         }
         view.setOnClickListener(v -> openRow(row));

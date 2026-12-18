@@ -113,8 +113,7 @@ public class SubmitReviewSheet extends BaseSheet {
             String detail = row.dayOff
                     ? getString(R.string.submit_day_off, row.name)
                     : getString(R.string.submit_promo, row.name, row.qty,
-                    Money.toDisplay(row.netCents), Money.toDisplay(row.cashCents),
-                    Money.toDisplay(row.cardCents));
+                    Money.toDisplay(row.netCents), Money.toDisplay(row.cashCents));
             line.setText(detail);
             line.setTextColor(requireContext().getColor(R.color.text_primary));
             line.setPadding(0, 8, 0, 8);
@@ -122,8 +121,7 @@ public class SubmitReviewSheet extends BaseSheet {
         }
         BatchBuilder.Built built = outcome.built;
         totals.setText(getString(R.string.submit_totals, built.lineCount, built.qty,
-                Money.toDisplay(built.netCents), Money.toDisplay(built.cashCents),
-                Money.toDisplay(built.cardCents)));
+                Money.toDisplay(built.netCents), Money.toDisplay(built.cashCents)));
         if (built.unknownItems > 0) {
             warning.setVisibility(View.VISIBLE);
             warning.setText(getString(R.string.submit_unknown, built.unknownItems));

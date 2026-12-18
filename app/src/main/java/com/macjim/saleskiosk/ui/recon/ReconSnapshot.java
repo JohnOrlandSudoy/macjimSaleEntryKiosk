@@ -184,7 +184,7 @@ public final class ReconSnapshot {
         }
 
         public boolean ready() {
-            return ReconRules.ready(status, netCents, cashCents, cardCents);
+            return ReconRules.ready(status, netCents, cashCents);
         }
     }
 

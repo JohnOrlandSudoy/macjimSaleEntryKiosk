@@ -41,8 +41,8 @@
     <string name="promo_totals">%1$s · Qty %2$d</string>
     <string name="no_items_yet">No items submitted yet.</string>
     <string name="no_promos">No promos for this date.</string>
-    <string name="line_disc">   Disc %1$d%%</string>
-    <string name="line_detail">%1$s   Qty %2$d%3$s   %4$s</string>
+    <string name="line_disc"> · Disc %1$d%%</string>
+    <string name="line_detail">%1$s%2$s · Qty %3$d · %4$s</string>
     <string name="too_many_promos">More than %1$d promos configured</string>
     <string name="pick_date">Pick Date — %1$s</string>
     <string name="pick_date_cd">Pick date</string>
@@ -133,7 +133,7 @@
     <string name="discard">Discard</string>
     <string name="close_title">Close %1$s for %2$s?</string>
     <string name="close_summary">%1$d lines · Qty %2$d · %3$s</string>
-    <string name="close_line">%1$s\n%2$s · Qty %3$d · %4$s</string>
+    <string name="close_line">%1$s · %2$s%3$s · Qty %4$d · %5$s</string>
     <string name="close_promo_confirm">Close promo</string>
     <string name="close_system_total">System total</string>
     <string name="close_manual_total">Manual total (type to match)</string>
@@ -156,13 +156,13 @@
     <string name="promo_amount">PROMO AMOUNT %1$s / Qty %2$d</string>
     <string name="portal_amount">PORTAL AMOUNT %1$s / Qty %2$d</string>
     <string name="portal_amount_unknown">PORTAL AMOUNT —</string>
-    <string name="recon_row_money">Total %1$s · Cash %2$s · Card %3$s</string>
+    <string name="recon_row_money">Total %1$s · Cash %2$s</string>
     <string name="recon_balanced">✓</string>
-    <string name="recon_diff">Cash + Card must equal Total (diff %1$s)</string>
+    <string name="recon_diff">Cash must equal Total (diff %1$s)</string>
     <string name="include_promo">Include</string>
     <string name="recon_empty">No promos to reconcile for this date.</string>
-    <string name="recon_summary">TOTAL SALES SUMMARY  Total %1$s · Cash %2$s · Card %3$s</string>
-    <string name="recon_help">Close and reconcile at least one promo. Cash + Card must equal Total.</string>
+    <string name="recon_summary">TOTAL SALES SUMMARY  Total %1$s · Cash %2$s</string>
+    <string name="recon_help">Close and reconcile at least one promo. Cash must equal Total.</string>
     <string name="submit_dashboard">Submit to dashboard</string>
     <string name="close_promo_first">Close this promo first</string>
     <string name="recon_sheet_title">Reconcile — %1$s</string>
@@ -171,9 +171,9 @@
     <string name="recon_card">Card %1$s</string>
     <string name="cash_equals_total">Cash = Total</string>
     <string name="submit_review_title">Review pending batch</string>
-    <string name="submit_promo">%1$s · Qty %2$d · %3$s · Cash %4$s · Card %5$s</string>
+    <string name="submit_promo">%1$s · Qty %2$d · %3$s · Cash %4$s</string>
     <string name="submit_day_off">%1$s — DAY OFF — ₱0.00</string>
-    <string name="submit_totals">%1$d lines · Qty %2$d · %3$s · Cash %4$s · Card %5$s</string>
+    <string name="submit_totals">%1$d lines · Qty %2$d · %3$s · Cash %4$s</string>
     <string name="submit_unknown">%1$d item(s) are not in the item list.</string>
     <string name="confirm_send">Confirm &amp; send</string>
     <string name="submit_sending">Saved on phone. Sending…</string>
