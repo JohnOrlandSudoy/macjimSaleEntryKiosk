@@ -50,7 +50,7 @@ android {
         create("mock") {
             dimension = "api"
             buildConfigField("boolean", "USE_MOCK_API", "true")
-            buildConfigField("boolean", "FEATURE_DSR_PHOTO", "false")
+            buildConfigField("boolean", "FEATURE_DSR_PHOTO", "true")
             buildConfigField("boolean", "FEATURE_HANDWRITTEN", "false")
             // Mock does not need Joy credentials.
             buildConfigField("String", "DSR_BASE_URL", "\"\"")
@@ -60,7 +60,7 @@ android {
         create("live") {
             dimension = "api"
             buildConfigField("boolean", "USE_MOCK_API", "false")
-            buildConfigField("boolean", "FEATURE_DSR_PHOTO", "false")
+            buildConfigField("boolean", "FEATURE_DSR_PHOTO", "true")
             buildConfigField("boolean", "FEATURE_HANDWRITTEN", "false")
             buildConfigField("String", "DSR_BASE_URL", "\"${escapeBuildConfig(localProp("DSR_BASE_URL"))}\"")
             buildConfigField("String", "DSR_USERNAME", "\"${escapeBuildConfig(localProp("DSR_USERNAME"))}\"")
@@ -103,6 +103,9 @@ dependencies {
     implementation(libs.security.crypto)
     implementation(libs.navigation.fragment)
     implementation(libs.navigation.ui)
+    implementation(libs.mlkit.barcode.scanning)
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.exifinterface)
     debugImplementation(libs.logging.interceptor)
 
     testImplementation(libs.junit)

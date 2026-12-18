@@ -53,19 +53,38 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 
-            <EditText
-                android:id="@+id/line_barcode"
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="@dimen/min_touch"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:background="@drawable/bg_card"
-                android:importantForAutofill="no"
-                android:inputType="text"
-                android:maxLength="20"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:textColor="@color/text_primary"
-                android:textSize="16sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/line_barcode"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/min_touch"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_card"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:maxLength="20"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="16sp" />
+
+                <ImageButton
+                    android:id="@+id/line_barcode_type"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="4dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/type_barcode_manually"
+                    android:padding="12dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_keyboard" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/err_barcode"
@@ -118,7 +137,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/min_touch"
                 android:layout_marginTop="4dp"
-                android:background="@drawable/bg_card"
+                android:background="@drawable/bg_field_muted"
+                android:clickable="false"
+                android:focusable="false"
                 android:gravity="center_vertical"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
@@ -175,11 +196,34 @@
         </LinearLayout>
     </ScrollView>
 
-    <com.macjim.saleskiosk.ui.common.NumPadView
-        android:id="@+id/line_pad"
+    <LinearLayout
+        android:id="@+id/line_pad_wrap"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:visibility="gone" />
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <ImageButton
+                android:id="@+id/line_pad_hide"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="end"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/hide_keypad"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_chevron_down" />
+        </FrameLayout>
+
+        <com.macjim.saleskiosk.ui.common.NumPadView
+            android:id="@+id/line_pad"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"

@@ -1,29 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- McJIM brand (primary accent aliases keep existing resource names working) -->
+    <color name="primary_brand">#EE8022</color>
+    <color name="primary_dark">#C45D0E</color>
+    <color name="primary_tint">#FFF3E8</color>
+    <color name="primary_blue">@color/primary_brand</color>
+    <color name="primary_blue_light">@color/primary_tint</color>
+
+    <!-- Warm neutrals -->
     <color name="bg">#FFFFFF</color>
-    <color name="surface_alt">#F7F9FC</color>
-    <color name="border">#E5E5E5</color>
-    <color name="text_primary">#1F2328</color>
-    <color name="text_secondary">#6B7280</color>
-    <color name="primary_blue">#1A56DB</color>
-    <color name="primary_blue_light">#EEF3FE</color>
+    <color name="surface_alt">#F6F5F2</color>
+    <color name="border">#E5E2DC</color>
+    <color name="text_primary">#1C1917</color>
+    <color name="text_secondary">#6B6560</color>
+
+    <!-- Semantic (meaning unchanged) -->
     <color name="green">#0E7A36</color>
-    <color name="green_light">#DCFCE7</color>
+    <color name="green_light">#E6F6EC</color>
     <color name="red">#C62828</color>
     <color name="red_light">#FDECEA</color>
-    <color name="orange">#F26C00</color>
-    <color name="orange_light">#FFF1E5</color>
+    <color name="orange">@color/primary_brand</color>
+    <color name="orange_light">@color/primary_tint</color>
     <color name="yellow">#E0B000</color>
     <color name="yellow_light">#FFF8DB</color>
+    <color name="info_blue">#1D4ED8</color>
+    <color name="info_blue_light">#DBEAFE</color>
     <color name="black">#111111</color>
     <color name="white">#FFFFFF</color>
     <color name="purple">#5E35B1</color>
     <color name="purple_light">#EDE7F6</color>
-    <color name="forced_matched_fill">#DBEAFE</color>
+    <color name="forced_matched_fill">@color/info_blue_light</color>
     <color name="closed_outline">#999999</color>
     <color name="closed_text">#333333</color>
     <color name="closed_fill">#F2F2F2</color>
     <color name="await_recon_text">#B45309</color>
     <color name="pending_text">#8A6D00</color>
-    <color name="sent_fill">#E6F6EC</color>
+    <color name="sent_fill">@color/green_light</color>
 </resources>

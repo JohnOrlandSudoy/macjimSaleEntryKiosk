@@ -96,8 +96,12 @@ public class AddItemSheet extends BaseSheet implements ScanListener {
     @Override
     public void onStart() {
         super.onStart();
-        LineSheetController.prepareWindow(getDialog());
         Dialog dialog = getDialog();
+        if (ui != null) {
+            ui.attachDialog(dialog);
+        } else {
+            LineSheetController.prepareWindow(dialog);
+        }
         if (dialog != null && dialog.getWindow() != null) {
             focusListener = hasFocus -> {
                 if (hasFocus && ui != null) {

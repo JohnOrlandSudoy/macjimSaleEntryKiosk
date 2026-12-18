@@ -83,7 +83,11 @@ public class LineEditSheet extends BaseSheet {
     @Override
     public void onStart() {
         super.onStart();
-        LineSheetController.prepareWindow(getDialog());
+        if (ui != null) {
+            ui.attachDialog(getDialog());
+        } else {
+            LineSheetController.prepareWindow(getDialog());
+        }
     }
 
     @Override

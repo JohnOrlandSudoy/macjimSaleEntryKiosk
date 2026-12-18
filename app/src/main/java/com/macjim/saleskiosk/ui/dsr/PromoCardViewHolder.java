@@ -9,6 +9,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.macjim.saleskiosk.BuildConfig;
 import com.macjim.saleskiosk.R;
 import com.macjim.saleskiosk.core.Money;
 import com.macjim.saleskiosk.data.db.entity.SaleLineEntity;
@@ -20,6 +21,8 @@ final class PromoCardViewHolder extends RecyclerView.ViewHolder {
 
     interface Clicks {
         void addItem(DsrSnapshot.PromoCard card);
+
+        void scanPhoto(DsrSnapshot.PromoCard card);
 
         void close(DsrSnapshot.PromoCard card);
 
@@ -40,6 +43,7 @@ final class PromoCardViewHolder extends RecyclerView.ViewHolder {
     private final ImageView lock;
     private final LinearLayout lines;
     private final TextView addItem;
+    private final TextView scanPhoto;
     private final TextView close;
     private final TextView dayOff;
     private final TextView reopen;
@@ -56,6 +60,7 @@ final class PromoCardViewHolder extends RecyclerView.ViewHolder {
         lock = itemView.findViewById(R.id.promo_lock);
         lines = itemView.findViewById(R.id.promo_lines);
         addItem = itemView.findViewById(R.id.promo_add_item);
+        scanPhoto = itemView.findViewById(R.id.promo_scan_photo);
         close = itemView.findViewById(R.id.promo_close);
         dayOff = itemView.findViewById(R.id.promo_day_off);
         reopen = itemView.findViewById(R.id.promo_reopen);
@@ -78,11 +83,14 @@ final class PromoCardViewHolder extends RecyclerView.ViewHolder {
         }
         strip.setBackgroundColor(itemView.getContext().getColor(stripColor(card.actions.border)));
         bindLines(card, clicks);
-        addItem.setVisibility(!promoTab && card.actions.addItem ? View.VISIBLE : View.GONE);
+        boolean canAdd = !promoTab && card.actions.addItem;
+        addItem.setVisibility(canAdd ? View.VISIBLE : View.GONE);
+        scanPhoto.setVisibility(canAdd && BuildConfig.FEATURE_DSR_PHOTO ? View.VISIBLE : View.GONE);
         close.setVisibility(card.actions.close ? View.VISIBLE : View.GONE);
         dayOff.setVisibility(View.GONE);
         reopen.setVisibility(View.GONE);
         addItem.setOnClickListener(v -> clicks.addItem(card));
+        scanPhoto.setOnClickListener(v -> clicks.scanPhoto(card));
         close.setOnClickListener(v -> clicks.close(card));
         dayOff.setOnClickListener(v -> clicks.dayOff(card));
         reopen.setOnClickListener(v -> clicks.reopen(card));

@@ -123,7 +123,7 @@ public class SettingsFragment extends Fragment {
                 paintKiosk();
             }
         });
-        bluetooth.setOnClickListener(v -> openSystem(Settings.ACTION_BLUETOOTH_SETTINGS));
+        bluetooth.setOnClickListener(v -> openBluetoothSettings());
         wifi.setOnClickListener(v -> openSystem(Settings.ACTION_WIFI_SETTINGS));
         removeOwner.setOnClickListener(v -> removeOwner());
         view.findViewById(R.id.settings_idle).setOnClickListener(v ->
@@ -372,10 +372,12 @@ public class SettingsFragment extends Fragment {
                 getString(owner ? R.string.settings_yes : R.string.settings_no),
                 getString(lockTask ? R.string.settings_on : R.string.settings_off),
                 snapshot.dimSec, snapshot.lockSec));
-        bluetooth.setVisibility(maintenance ? View.VISIBLE : View.GONE);
+        // Bluetooth pairing lives in the Scanner card and stays always visible.
+        bluetooth.setVisibility(View.VISIBLE);
         wifi.setVisibility(maintenance ? View.VISIBLE : View.GONE);
         boolean removable = SettingsRules.canRemoveOwner(BuildConfig.DEBUG, activity.getApplicationInfo().flags);
-        removeOwner.setVisibility(removable ? View.VISIBLE : View.GONE);
+        // Only clutter the UI when this device is actually device-owner and can clear it.
+        removeOwner.setVisibility(owner && removable ? View.VISIBLE : View.GONE);
     }
 
     private void paintScanner(com.macjim.saleskiosk.scanner.ScannerDeviceTracker.ScannerState state) {
@@ -440,6 +442,25 @@ public class SettingsFragment extends Fragment {
         paintKiosk();
     }
 
+    /**
+     * One-tap Bluetooth pairing from Settings › Scanner. If lock task is active and
+     * maintenance is not yet on, start the 5-minute maintenance window first so Android
+     * Bluetooth settings can open, then launch {@link Settings#ACTION_BLUETOOTH_SETTINGS}.
+     */
+    private void openBluetoothSettings() {
+        if (!(getActivity() instanceof KioskActivity)) {
+            return;
+        }
+        KioskActivity activity = (KioskActivity) getActivity();
+        boolean lockTask = KioskManager.lockTaskOn(activity);
+        if (lockTask && !activity.maintenanceOn()) {
+            activity.beginMaintenance();
+            snack(R.string.settings_maintenance_on);
+            paintKiosk();
+        }
+        startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+    }
+
     private void openSystem(String action) {
         if (!(getActivity() instanceof KioskActivity) || !((KioskActivity) getActivity()).maintenanceOn()) {
             return;
@@ -464,9 +485,13 @@ public class SettingsFragment extends Fragment {
         TextView view = new TextView(requireContext());
         view.setText(text);
         view.setTextColor(requireContext().getColor(R.color.text_primary));
-        view.setPadding(0, 8, 0, 0);
+        view.setTextSize(14f);
+        view.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        int pad = Math.round(10f * getResources().getDisplayMetrics().density);
+        view.setPadding(0, pad, 0, pad);
         view.setMinHeight(getResources().getDimensionPixelSize(R.dimen.min_touch));
         view.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        view.setBackgroundResource(R.drawable.bg_card);
         return view;
     }
 

@@ -1,8 +1,12 @@
 package com.macjim.saleskiosk.ui.dsr;
 
+import android.Manifest;
+import android.app.Dialog;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -12,17 +16,24 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.PopupMenu;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.tabs.TabLayout;
+import com.macjim.saleskiosk.BuildConfig;
 import com.macjim.saleskiosk.KioskActivity;
 import com.macjim.saleskiosk.R;
 import com.macjim.saleskiosk.ServiceLocator;
@@ -34,12 +45,17 @@ import com.macjim.saleskiosk.data.db.SettingKeys;
 import com.macjim.saleskiosk.data.db.entity.BusinessDayEntity;
 import com.macjim.saleskiosk.data.db.entity.SaleLineEntity;
 import com.macjim.saleskiosk.data.db.entity.SettingEntity;
+import com.macjim.saleskiosk.dsrphoto.DsrPhotoAnalyzer;
+import com.macjim.saleskiosk.dsrphoto.DsrStickerCandidate;
+import com.macjim.saleskiosk.kiosk.KioskManager;
 import com.macjim.saleskiosk.scanner.ScannerDot;
 import com.macjim.saleskiosk.ui.common.BadgeView;
 import com.macjim.saleskiosk.ui.pin.MasterPinSheet;
 import com.macjim.saleskiosk.ui.settings.PromoEditSheet;
 
+import java.io.File;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -68,6 +84,43 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
     private View addPromo;
     private RecyclerView list;
     private View refresh;
+
+    private ActivityResultLauncher<Uri> takePicture;
+    private ActivityResultLauncher<String> pickImage;
+    private ActivityResultLauncher<String> requestCamera;
+    private String photoPromoCode = "";
+    private String photoPromoName = "";
+    private Uri captureUri;
+    private boolean deleteCaptureWhenDone;
+    private Dialog analyzeDialog;
+
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        takePicture = registerForActivityResult(new ActivityResultContracts.TakePicture(), ok -> {
+            Uri uri = captureUri;
+            if (!Boolean.TRUE.equals(ok) || uri == null) {
+                cleanupCapture();
+                return;
+            }
+            analyzePhoto(uri, true);
+        });
+        pickImage = registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
+            cleanupCapture();
+            if (uri == null) {
+                return;
+            }
+            analyzePhoto(uri, false);
+        });
+        requestCamera = registerForActivityResult(
+                new ActivityResultContracts.RequestPermission(), granted -> {
+                    if (Boolean.TRUE.equals(granted)) {
+                        launchCamera();
+                    } else {
+                        snack(R.string.dsr_photo_camera_denied);
+                    }
+                });
+    }
 
     @Nullable
     @Override
@@ -159,6 +212,12 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
         }
         showOffline();
         reload();
+    }
+
+    @Override
+    public void onDestroyView() {
+        hideAnalyzeProgress();
+        super.onDestroyView();
     }
 
     @Override
@@ -264,6 +323,22 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
             }
 
             @Override
+            public void scanPhoto(DsrSnapshot.PromoCard card) {
+                if (!BuildConfig.FEATURE_DSR_PHOTO) {
+                    return;
+                }
+                if ("CLOSED".equals(card.status) || "AWAIT_RECON".equals(card.status)) {
+                    silentReopen(card, () -> openDsrPhotoChooser(card));
+                    return;
+                }
+                if (!card.actions.addItem
+                        || getChildFragmentManager().findFragmentByTag("dsr-photo-review") != null) {
+                    return;
+                }
+                openDsrPhotoChooser(card);
+            }
+
+            @Override
             public void close(DsrSnapshot.PromoCard card) {
                 if (getChildFragmentManager().findFragmentByTag("close-promo") != null) {
                     return;
@@ -310,6 +385,150 @@ public class DsrFragment extends Fragment implements DatePickSheet.Host, StoreSh
         }
         AddItemSheet.create(activityDate().toString(), card.promoCode, barcode)
                 .show(getChildFragmentManager(), "add-item");
+    }
+
+    private void openDsrPhotoChooser(DsrSnapshot.PromoCard card) {
+        if (card == null || !isAdded()) {
+            return;
+        }
+        photoPromoCode = card.promoCode;
+        photoPromoName = card.displayName;
+        arm(card.promoCode);
+        ensureExternalCaptureAllowed();
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.scan_dsr_photo)
+                .setItems(new CharSequence[] {
+                        getString(R.string.dsr_photo_take),
+                        getString(R.string.dsr_photo_gallery)
+                }, (dialog, which) -> {
+                    if (which == 0) {
+                        startTakePhoto();
+                    } else {
+                        pickImage.launch("image/*");
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    /** Called from {@link DsrPhotoReviewSheet} when the clerk taps Retake. */
+    public void onDsrPhotoRetake(String date, String promoCode, String promoName) {
+        if (!isAdded() || promoCode == null || promoCode.isEmpty()) {
+            return;
+        }
+        photoPromoCode = promoCode;
+        photoPromoName = promoName == null ? "" : promoName;
+        arm(promoCode);
+        ensureExternalCaptureAllowed();
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.scan_dsr_photo)
+                .setItems(new CharSequence[] {
+                        getString(R.string.dsr_photo_take),
+                        getString(R.string.dsr_photo_gallery)
+                }, (dialog, which) -> {
+                    if (which == 0) {
+                        startTakePhoto();
+                    } else {
+                        pickImage.launch("image/*");
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void startTakePhoto() {
+        if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED) {
+            launchCamera();
+        } else {
+            requestCamera.launch(Manifest.permission.CAMERA);
+        }
+    }
+
+    private void launchCamera() {
+        try {
+            cleanupCapture();
+            File file = DsrPhotoAnalyzer.createTempCaptureFile(requireContext());
+            captureUri = FileProvider.getUriForFile(
+                    requireContext(),
+                    requireContext().getPackageName() + ".fileprovider",
+                    file);
+            deleteCaptureWhenDone = true;
+            takePicture.launch(captureUri);
+        } catch (Exception e) {
+            cleanupCapture();
+            snack(R.string.dsr_photo_capture_failed);
+        }
+    }
+
+    private void analyzePhoto(Uri uri, boolean deleteWhenDone) {
+        if (!isAdded() || uri == null) {
+            return;
+        }
+        deleteCaptureWhenDone = deleteWhenDone;
+        showAnalyzeProgress();
+        DsrPhotoAnalyzer analyzer = new DsrPhotoAnalyzer(requireContext(), ServiceLocator.get().executors());
+        analyzer.analyze(uri, deleteWhenDone, result -> {
+            captureUri = null;
+            hideAnalyzeProgress();
+            if (!isAdded()) {
+                return;
+            }
+            if (result == null || !result.isOk()) {
+                snack(R.string.dsr_photo_analyze_failed);
+                return;
+            }
+            ArrayList<DsrStickerCandidate> rows = new ArrayList<>();
+            if (result.value != null) {
+                rows.addAll(result.value);
+            }
+            if (getChildFragmentManager().findFragmentByTag("dsr-photo-review") != null) {
+                return;
+            }
+            DsrPhotoReviewSheet.create(activityDate().toString(), photoPromoCode, photoPromoName, rows)
+                    .show(getChildFragmentManager(), "dsr-photo-review");
+        });
+    }
+
+    private void showAnalyzeProgress() {
+        hideAnalyzeProgress();
+        ProgressBar bar = new ProgressBar(requireContext());
+        int pad = Math.round(24f * getResources().getDisplayMetrics().density);
+        bar.setPadding(pad, pad, pad, pad);
+        analyzeDialog = new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.dsr_photo_reading)
+                .setView(bar)
+                .setCancelable(false)
+                .create();
+        analyzeDialog.show();
+    }
+
+    private void hideAnalyzeProgress() {
+        if (analyzeDialog != null) {
+            analyzeDialog.dismiss();
+            analyzeDialog = null;
+        }
+    }
+
+    private void ensureExternalCaptureAllowed() {
+        if (!(getActivity() instanceof KioskActivity)) {
+            return;
+        }
+        KioskActivity activity = (KioskActivity) getActivity();
+        boolean lockTask = KioskManager.lockTaskOn(activity);
+        if (lockTask && !activity.maintenanceOn()) {
+            activity.beginMaintenance();
+            snack(R.string.settings_maintenance_on);
+        }
+    }
+
+    private void cleanupCapture() {
+        if (captureUri != null && deleteCaptureWhenDone) {
+            new DsrPhotoAnalyzer(requireContext(), ServiceLocator.get().executors())
+                    .deleteTempCapture(captureUri);
+        }
+        captureUri = null;
+        deleteCaptureWhenDone = false;
     }
 
     private void openLine(SaleLineEntity line) {

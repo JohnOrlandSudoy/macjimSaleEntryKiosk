@@ -3,6 +3,12 @@
     <dimen name="min_touch">56dp</dimen>
     <dimen name="keypad_key">72dp</dimen>
     <dimen name="card_radius">8dp</dimen>
+    <dimen name="home_card_radius">12dp</dimen>
+    <dimen name="home_grid_radius">10dp</dimen>
+    <dimen name="home_grid_gap">10dp</dimen>
+    <dimen name="home_hero_min">68dp</dimen>
+    <dimen name="home_action_min">64dp</dimen>
+    <dimen name="home_grid_min">88dp</dimen>
     <dimen name="sheet_top_radius">12dp</dimen>
     <dimen name="badge_radius">20dp</dimen>
     <dimen name="screen_padding">16dp</dimen>

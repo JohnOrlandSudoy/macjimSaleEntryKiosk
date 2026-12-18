@@ -573,6 +573,11 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
             Fragment sheet = screen.getChildFragmentManager().findFragmentByTag("add-item");
             if (sheet instanceof AddItemSheet) {
                 ((AddItemSheet) sheet).onScan(code);
+                return;
+            }
+            Fragment photo = screen.getChildFragmentManager().findFragmentByTag("dsr-photo-review");
+            if (photo instanceof com.macjim.saleskiosk.ui.dsr.DsrPhotoReviewSheet) {
+                ((com.macjim.saleskiosk.ui.dsr.DsrPhotoReviewSheet) photo).onScan(code);
             }
             return;
         }
@@ -639,7 +644,8 @@ public class KioskActivity extends AppCompatActivity implements IdleController.C
         if (screen.getChildFragmentManager().findFragmentByTag("edit-line") != null) {
             return ScanDelivery.Place.NUMERIC;
         }
-        if (screen.getChildFragmentManager().findFragmentByTag("add-item") != null) {
+        if (screen.getChildFragmentManager().findFragmentByTag("add-item") != null
+                || screen.getChildFragmentManager().findFragmentByTag("dsr-photo-review") != null) {
             return ScanDelivery.Place.ADD;
         }
         if (screen.getChildFragmentManager().findFragmentByTag("date") != null

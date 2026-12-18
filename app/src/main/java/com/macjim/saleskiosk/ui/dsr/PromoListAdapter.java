@@ -21,6 +21,10 @@ public class PromoListAdapter extends RecyclerView.Adapter<PromoCardViewHolder> 
         }
 
         @Override
+        public void scanPhoto(DsrSnapshot.PromoCard card) {
+        }
+
+        @Override
         public void close(DsrSnapshot.PromoCard card) {
         }
 

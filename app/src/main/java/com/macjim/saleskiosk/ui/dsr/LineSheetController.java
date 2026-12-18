@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -23,6 +24,12 @@ import java.util.List;
 /** Shared fields for Add item and Edit item. V2: barcode, price, discount, qty fixed at 1. */
 final class LineSheetController {
 
+    private enum ActiveField {
+        NONE,
+        BARCODE,
+        PRICE
+    }
+
     interface Listener {
         void onChanged();
 
@@ -35,20 +42,26 @@ final class LineSheetController {
 
     private final View root;
     private final Listener listener;
+    private Dialog dialog;
     private LineForm form;
     private LineContext context;
     private boolean readOnly;
     private boolean rendering;
     private boolean padVisible;
+    /** Soft-keyboard typing for barcode; false = scanner mode (default). */
+    private boolean barcodeManualType;
+    private ActiveField active = ActiveField.NONE;
 
     private final TextView title;
     private final TextView viewOnly;
     private final EditText barcode;
+    private final ImageButton barcodeType;
     private final TextView price;
     private final TextView qty;
     private final LinearLayout discounts;
     private final TextView total;
     private final TextView gateError;
+    private final View padWrap;
     private final NumPadView pad;
     private final TextView summary;
     private final View delete;
@@ -60,16 +73,34 @@ final class LineSheetController {
         title = root.findViewById(R.id.line_title);
         viewOnly = root.findViewById(R.id.line_view_only);
         barcode = root.findViewById(R.id.line_barcode);
+        barcodeType = root.findViewById(R.id.line_barcode_type);
         price = root.findViewById(R.id.line_price);
         qty = root.findViewById(R.id.line_qty);
         discounts = root.findViewById(R.id.line_discounts);
         total = root.findViewById(R.id.line_total);
         gateError = root.findViewById(R.id.line_gate);
+        padWrap = root.findViewById(R.id.line_pad_wrap);
         pad = root.findViewById(R.id.line_pad);
         summary = root.findViewById(R.id.line_summary);
         delete = root.findViewById(R.id.line_delete);
         done = root.findViewById(R.id.line_done);
+        qty.setClickable(false);
+        qty.setFocusable(false);
+        price.setFocusable(true);
+        price.setFocusableInTouchMode(true);
         barcode.setShowSoftInputOnFocus(false);
+        barcode.setOnFocusChangeListener((v, hasFocus) -> {
+            if (readOnly) {
+                return;
+            }
+            if (hasFocus && !padVisible) {
+                active = ActiveField.BARCODE;
+                paintFocus();
+            } else if (!hasFocus && active == ActiveField.BARCODE && !padVisible && !barcodeManualType) {
+                active = ActiveField.NONE;
+                paintFocus();
+            }
+        });
         watch(barcode, () -> {
             String text = barcode.getText().toString();
             if (text.length() > LineForm.BARCODE_MAX_LEN) {
@@ -81,15 +112,24 @@ final class LineSheetController {
             }
             form.barcode = text;
             if (LineForm.shouldFocusPrice(text)) {
-                selectPad();
+                showPad();
             }
         });
-        barcode.setOnClickListener(v -> {
-            barcode.setShowSoftInputOnFocus(true);
-            barcode.requestFocus();
-            showKeyboard(barcode);
+        View.OnClickListener typeBarcode = v -> {
+            if (readOnly) {
+                return;
+            }
+            selectBarcodeForTyping();
+        };
+        barcode.setOnClickListener(typeBarcode);
+        barcodeType.setOnClickListener(typeBarcode);
+        price.setOnClickListener(v -> {
+            if (readOnly) {
+                return;
+            }
+            showPad();
         });
-        price.setOnClickListener(v -> selectPad());
+        root.findViewById(R.id.line_pad_hide).setOnClickListener(v -> hidePad());
         root.findViewById(R.id.line_cancel).setOnClickListener(v -> listener.onCancel());
         delete.setOnClickListener(v -> listener.onDelete());
         done.setOnClickListener(v -> listener.onDone());
@@ -134,6 +174,11 @@ final class LineSheetController {
         }
     }
 
+    void attachDialog(Dialog dialog) {
+        this.dialog = dialog;
+        prepareWindow(dialog);
+    }
+
     void bind(LineForm form, LineContext context, boolean readOnly, boolean showDelete) {
         this.form = form;
         this.context = context;
@@ -143,16 +188,24 @@ final class LineSheetController {
         rendering = false;
         form.qty.setValue(1);
         barcode.setEnabled(!readOnly);
+        price.setClickable(!readOnly);
+        price.setEnabled(!readOnly);
+        barcodeType.setVisibility(readOnly ? View.GONE : View.VISIBLE);
+        barcodeType.setEnabled(!readOnly);
         done.setVisibility(readOnly ? View.GONE : View.VISIBLE);
         delete.setVisibility(!readOnly && showDelete ? View.VISIBLE : View.GONE);
         viewOnly.setVisibility(readOnly ? View.VISIBLE : View.GONE);
-        padVisible = !readOnly;
-        pad.setVisibility(padVisible ? View.VISIBLE : View.GONE);
+        padVisible = false;
+        barcodeManualType = false;
+        padWrap.setVisibility(View.GONE);
+        active = ActiveField.NONE;
         buildDiscounts();
         paintNumbers();
         clearErrors();
-        if (!readOnly) {
-            selectPad();
+        if (readOnly) {
+            paintFocus();
+        } else {
+            enterScannerMode();
         }
     }
 
@@ -182,13 +235,11 @@ final class LineSheetController {
         barcode.setText(form.barcode);
         rendering = false;
         barcode.setEnabled(!readOnly);
-        barcode.setShowSoftInputOnFocus(false);
         paintNumbers();
         if (LineForm.shouldFocusPrice(form.barcode)) {
-            selectPad();
-            focusPrice();
+            showPad();
         } else {
-            focusBarcode();
+            enterScannerMode();
         }
     }
 
@@ -199,13 +250,23 @@ final class LineSheetController {
         bind(form, context, readOnly, false);
     }
 
+    /**
+     * Keep barcode focused for the scanner without opening the soft keyboard.
+     * No-op while the user is in manual-type mode so Samsung BT keyboard settings
+     * and the soft keyboard are not fought by a focus reset.
+     */
     void focusBarcode() {
-        barcode.requestFocus();
+        if (barcodeManualType) {
+            return;
+        }
+        enterScannerMode();
     }
 
     void focusPrice() {
-        price.requestFocus();
-        selectPad();
+        if (readOnly) {
+            return;
+        }
+        showPad();
     }
 
     void showErrors(List<String> errors, Gate gate) {
@@ -215,6 +276,9 @@ final class LineSheetController {
         String block = gateMessage(errors, gate);
         gateError.setText(block);
         gateError.setVisibility(block.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!readOnly && any && errors.contains(LineForm.ERR_PRICE)) {
+            showPad();
+        }
     }
 
     void setSaving(boolean saving) {
@@ -243,14 +307,74 @@ final class LineSheetController {
         });
     }
 
-    private void selectPad() {
+    private void selectBarcodeForTyping() {
         if (readOnly || form == null) {
             return;
         }
-        padVisible = true;
-        pad.setVisibility(View.VISIBLE);
+        padVisible = false;
+        padWrap.setVisibility(View.GONE);
+        barcodeManualType = true;
+        active = ActiveField.BARCODE;
+        barcode.setShowSoftInputOnFocus(true);
+        setSoftInputVisible(true);
+        barcode.requestFocus();
+        if (barcode.getText() != null) {
+            barcode.setSelection(barcode.getText().length());
+        }
+        paintFocus();
+        barcode.post(() -> showKeyboard(barcode));
+    }
+
+    private void enterScannerMode() {
+        if (readOnly) {
+            barcodeManualType = false;
+            active = ActiveField.NONE;
+            paintFocus();
+            return;
+        }
+        padVisible = false;
+        padWrap.setVisibility(View.GONE);
+        barcodeManualType = false;
+        active = ActiveField.BARCODE;
+        barcode.setShowSoftInputOnFocus(false);
+        setSoftInputVisible(false);
+        barcode.requestFocus();
         hideKeyboard();
+        paintFocus();
+    }
+
+    private void showPad() {
+        if (readOnly || form == null) {
+            return;
+        }
+        barcodeManualType = false;
+        padVisible = true;
+        padWrap.setVisibility(View.VISIBLE);
+        active = ActiveField.PRICE;
+        barcode.setShowSoftInputOnFocus(false);
+        setSoftInputVisible(false);
+        hideKeyboard();
+        price.requestFocus();
         paintNumbers();
+    }
+
+    private void hidePad() {
+        if (readOnly) {
+            return;
+        }
+        // Keep typed price; return to scanner mode for the next scan.
+        enterScannerMode();
+    }
+
+    private void setSoftInputVisible(boolean visible) {
+        if (dialog == null || dialog.getWindow() == null) {
+            return;
+        }
+        int mode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                | (visible
+                ? WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                : WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
+        dialog.getWindow().setSoftInputMode(mode);
     }
 
     private void buildDiscounts() {
@@ -291,7 +415,8 @@ final class LineSheetController {
         Long cents = form.price.cents();
         price.setText(cents == null ? root.getContext().getString(R.string.store_empty) : Money.toDisplay(cents));
         qty.setText("1");
-        price.setBackgroundResource(padVisible ? R.drawable.bg_field_on : R.drawable.bg_card);
+        qty.setBackgroundResource(R.drawable.bg_field_muted);
+        qty.setTextColor(root.getContext().getColor(R.color.text_secondary));
         int shownQty = form.quantity();
         if (cents == null || cents <= 0) {
             total.setText(R.string.store_empty);
@@ -305,6 +430,21 @@ final class LineSheetController {
                 paintToggle((TextView) child, ((Integer) child.getTag()) == form.discountPct);
             }
         }
+        paintFocus();
+    }
+
+    private void paintFocus() {
+        if (readOnly) {
+            barcode.setBackgroundResource(R.drawable.bg_card);
+            price.setBackgroundResource(R.drawable.bg_card);
+            return;
+        }
+        // Price highlight only while the in-app numpad is open.
+        boolean priceOn = active == ActiveField.PRICE && padVisible;
+        // Barcode highlight while it is the active field and the numpad is hidden.
+        boolean barcodeOn = active == ActiveField.BARCODE && !padVisible;
+        barcode.setBackgroundResource(barcodeOn ? R.drawable.bg_field_on : R.drawable.bg_card);
+        price.setBackgroundResource(priceOn ? R.drawable.bg_field_on : R.drawable.bg_card);
     }
 
     private void paintToggle(TextView view, boolean selected) {
@@ -347,6 +487,7 @@ final class LineSheetController {
         InputMethodManager imm = (InputMethodManager) view.getContext()
                 .getSystemService(Context.INPUT_METHOD_SERVICE);
         if (imm != null) {
+            // Explicit show after opting into manual type (helps when a BT scanner is paired).
             imm.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT);
         }
     }
