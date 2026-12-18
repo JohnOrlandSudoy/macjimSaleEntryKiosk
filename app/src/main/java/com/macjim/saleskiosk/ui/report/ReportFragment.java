@@ -77,6 +77,11 @@ public class ReportFragment extends Fragment implements DatePickSheet.Host, Mast
         print = view.findViewById(R.id.report_print);
         generate = view.findViewById(R.id.report_generate);
         dateLabel.setOnClickListener(v -> openDates());
+        view.findViewById(R.id.report_back).setOnClickListener(v -> {
+            if (getActivity() instanceof KioskActivity) {
+                ((KioskActivity) getActivity()).showHome();
+            }
+        });
         view.findViewById(R.id.report_close).setOnClickListener(v -> {
             if (getActivity() instanceof KioskActivity) {
                 ((KioskActivity) getActivity()).showHome();

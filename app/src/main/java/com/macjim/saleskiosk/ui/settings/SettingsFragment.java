@@ -23,7 +23,6 @@ import com.macjim.saleskiosk.BuildConfig;
 import com.macjim.saleskiosk.KioskActivity;
 import com.macjim.saleskiosk.R;
 import com.macjim.saleskiosk.ServiceLocator;
-import com.macjim.saleskiosk.data.api.DeviceTokenStore;
 import com.macjim.saleskiosk.data.api.MockToggles;
 import com.macjim.saleskiosk.data.db.AppDatabase;
 import com.macjim.saleskiosk.data.db.SettingKeys;
@@ -54,7 +53,6 @@ public class SettingsFragment extends Fragment {
     private TextView pinning;
     private TextView storeBody;
     private TextView url;
-    private TextView token;
     private TextView health;
     private TextView managed;
     private TextView scannerBody;
@@ -89,7 +87,6 @@ public class SettingsFragment extends Fragment {
         pinning = view.findViewById(R.id.settings_pinning);
         storeBody = view.findViewById(R.id.settings_store_body);
         url = view.findViewById(R.id.settings_url);
-        token = view.findViewById(R.id.settings_token);
         health = view.findViewById(R.id.settings_health);
         managed = view.findViewById(R.id.settings_managed);
         scannerBody = view.findViewById(R.id.settings_scanner_body);
@@ -109,10 +106,7 @@ public class SettingsFragment extends Fragment {
         storeEdit.setOnClickListener(v -> openStore());
         cashierAdd.setOnClickListener(v -> open("cashier", new CashierEditSheet()));
         view.findViewById(R.id.settings_url_edit).setOnClickListener(v -> open("api-url", ApiSettingsSheet.url()));
-        view.findViewById(R.id.settings_register).setOnClickListener(v -> open("register", new RegisterDeviceSheet()));
-        view.findViewById(R.id.settings_rotate).setOnClickListener(v -> rotate());
-        view.findViewById(R.id.settings_paste).setOnClickListener(v -> open("paste", ApiSettingsSheet.paste()));
-        view.findViewById(R.id.settings_test).setOnClickListener(v -> testConnection());
+        view.findViewById(R.id.settings_test).setOnClickListener(v -> testLogin());
         systemPin.setOnClickListener(v -> open("pin", ChangePinSheet.create(true)));
         masterPin.setOnClickListener(v -> open("pin", ChangePinSheet.create(false)));
         view.findViewById(R.id.settings_sync_now).setOnClickListener(v -> {
@@ -131,6 +125,11 @@ public class SettingsFragment extends Fragment {
         removeOwner.setOnClickListener(v -> removeOwner());
         view.findViewById(R.id.settings_idle).setOnClickListener(v ->
                 open("idle", MaintenanceSheet.create(snapshot.dimSec, snapshot.lockSec)));
+        view.findViewById(R.id.settings_back).setOnClickListener(v -> {
+            if (getActivity() instanceof KioskActivity) {
+                ((KioskActivity) getActivity()).showHome();
+            }
+        });
         view.findViewById(R.id.settings_close).setOnClickListener(v -> {
             if (getActivity() instanceof KioskActivity) {
                 ((KioskActivity) getActivity()).showHome();
@@ -218,9 +217,8 @@ public class SettingsFragment extends Fragment {
             ready.configVersion = store.configVersion;
             ready.serverPins = "SERVER".equals(store.pinMode);
         }
-        String rawToken = new DeviceTokenStore(locator.appContext()).get();
-        ready.registered = rawToken != null && !rawToken.isEmpty();
-        ready.tokenMask = SettingsRules.maskToken(rawToken);
+        ready.registered = BuildConfig.USE_MOCK_API
+                || !locator.accessTokens().getToken().isEmpty();
         String base = db.settingDao().get(SettingKeys.API_BASE_URL);
         ready.baseUrl = base == null ? "" : base;
         ready.defaults = SettingsRules.defaultsInUse(
@@ -286,9 +284,6 @@ public class SettingsFragment extends Fragment {
             promos.addView(line(getString(R.string.settings_promo_cap)));
         }
         url.setText(ready.baseUrl.isEmpty() ? getString(R.string.settings_base_url) : ready.baseUrl);
-        token.setText(ready.tokenMask.isEmpty()
-                ? getString(R.string.settings_token_empty)
-                : getString(R.string.settings_token_mask, ready.tokenMask));
         boolean localPins = !ready.serverPins;
         managed.setVisibility(localPins ? View.GONE : View.VISIBLE);
         systemPin.setVisibility(localPins ? View.VISIBLE : View.GONE);
@@ -338,60 +333,32 @@ public class SettingsFragment extends Fragment {
         }
     }
 
-    private void rotate() {
+    private void testLogin() {
         ServiceLocator locator = ServiceLocator.get();
         locator.executors().diskIO().execute(() -> {
-            DeviceSession.Outcome outcome;
+            DeviceSession.LoginHit hit;
             try {
-                outcome = DeviceSession.rotate(locator.database(), locator.api(),
-                        new DeviceTokenStore(locator.appContext()));
+                hit = DeviceSession.testLogin(locator.appContext(), locator.database(),
+                        locator.accessTokens());
             } catch (RuntimeException e) {
-                outcome = new DeviceSession.Outcome(false, "storage");
+                hit = new DeviceSession.LoginHit(false, 0L, "storage");
             }
-            DeviceSession.Outcome ready = outcome;
-            locator.executors().main().execute(() -> {
-                if (!isAdded()) {
-                    return;
-                }
-                if (ready.ok) {
-                    snack(R.string.settings_rotated);
-                    load();
-                    return;
-                }
-                if ("missing".equals(ready.message)) {
-                    snack(R.string.settings_rotate_first);
-                } else if ("offline".equals(ready.message)) {
-                    snack(R.string.settings_offline);
-                } else if ("http".equals(ready.message) || "storage".equals(ready.message) || ready.message.isEmpty()) {
-                    snack(R.string.storage_error);
-                } else if (getView() != null) {
-                    Snackbar.make(getView(), ready.message, Snackbar.LENGTH_LONG).show();
-                }
-            });
-        });
-    }
-
-    private void testConnection() {
-        ServiceLocator locator = ServiceLocator.get();
-        locator.executors().diskIO().execute(() -> {
-            DeviceSession.HealthHit hit;
-            try {
-                hit = DeviceSession.health(locator.api());
-            } catch (RuntimeException e) {
-                hit = new DeviceSession.HealthHit(false, "", 0L, "storage");
-            }
-            DeviceSession.HealthHit ready = hit;
+            DeviceSession.LoginHit ready = hit;
             locator.executors().main().execute(() -> {
                 if (!isAdded()) {
                     return;
                 }
                 health.setVisibility(View.VISIBLE);
                 if (ready.ok) {
-                    health.setText(getString(R.string.settings_health, ready.serverTime, ready.latencyMs));
+                    health.setText(getString(R.string.settings_login_ok, ready.latencyMs));
+                    load();
                 } else if ("offline".equals(ready.message)) {
                     health.setText(R.string.settings_offline);
+                } else if ("storage".equals(ready.message)) {
+                    health.setText(R.string.storage_error);
                 } else {
-                    health.setText(ready.message.isEmpty() ? getString(R.string.storage_error) : ready.message);
+                    String msg = ready.message.isEmpty() ? getString(R.string.storage_error) : ready.message;
+                    health.setText(getString(R.string.settings_login_fail, msg, ready.latencyMs));
                 }
             });
         });
@@ -495,7 +462,6 @@ public class SettingsFragment extends Fragment {
         private String storeName = "";
         private String storeCode = "";
         private String storeLocation = "";
-        private String tokenMask = "";
         private String baseUrl = "";
         private String deviceId = "";
         private String lastPost = "";

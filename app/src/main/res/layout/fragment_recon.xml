@@ -3,7 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg"
-    android:orientation="horizontal">
+    android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -12,6 +12,17 @@
         android:orientation="horizontal"
         android:paddingStart="@dimen/screen_padding"
         android:paddingEnd="@dimen/screen_padding">
+
+        <TextView
+            android:id="@+id/recon_back"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/min_touch"
+            android:fontFamily="@font/roboto_medium"
+            android:gravity="center_vertical"
+            android:paddingEnd="12dp"
+            android:text="@string/back_home"
+            android:textColor="@color/primary_blue"
+            android:textSize="16sp" />
 
         <TextView
             android:layout_width="0dp"
@@ -80,21 +91,11 @@
 
                 <TextView
                     android:id="@+id/recon_date"
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="@dimen/min_touch"
-                    android:layout_weight="1"
                     android:gravity="center_vertical"
                     android:textColor="@color/text_primary"
                     android:textSize="16sp" />
-
-                <TextView
-                    android:id="@+id/recon_close"
-                    android:layout_width="@dimen/min_touch"
-                    android:layout_height="@dimen/min_touch"
-                    android:gravity="center"
-                    android:text="@string/close_screen"
-                    android:textColor="@color/red"
-                    android:textSize="18sp" />
             </LinearLayout>
 
             <TextView

@@ -1,0 +1,14 @@
+[
+  {
+    "date": "2026-11-29",
+    "status": "for_matching"
+  },
+  {
+    "date": "2026-11-28",
+    "status": "matched"
+  },
+  {
+    "date": "2026-11-27",
+    "status": "awaiting_portal_data"
+  }
+]

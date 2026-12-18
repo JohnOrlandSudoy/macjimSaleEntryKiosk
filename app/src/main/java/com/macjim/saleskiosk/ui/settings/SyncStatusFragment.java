@@ -56,6 +56,11 @@ public class SyncStatusFragment extends Fragment {
         empty = view.findViewById(R.id.sync_empty);
         rows = view.findViewById(R.id.sync_rows);
         offline = view.findViewById(R.id.offline_label);
+        view.findViewById(R.id.sync_back).setOnClickListener(v -> {
+            if (getActivity() instanceof KioskActivity) {
+                ((KioskActivity) getActivity()).showHome();
+            }
+        });
         view.findViewById(R.id.sync_close).setOnClickListener(v -> {
             if (getActivity() instanceof KioskActivity) {
                 ((KioskActivity) getActivity()).showHome();

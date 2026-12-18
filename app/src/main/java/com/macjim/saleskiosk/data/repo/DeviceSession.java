@@ -1,28 +1,21 @@
 package com.macjim.saleskiosk.data.repo;
 
-import android.os.Build;
+import android.content.Context;
 
-import com.macjim.saleskiosk.BuildConfig;
 import com.macjim.saleskiosk.core.Hashing;
 import com.macjim.saleskiosk.data.api.ApiClient;
-import com.macjim.saleskiosk.data.api.DeviceTokenStore;
-import com.macjim.saleskiosk.data.api.KioskApi;
-import com.macjim.saleskiosk.data.api.dto.ApiErrorResponse;
-import com.macjim.saleskiosk.data.api.dto.HealthResponse;
-import com.macjim.saleskiosk.data.api.dto.RegisterRequest;
-import com.macjim.saleskiosk.data.api.dto.RegisterResponse;
+import com.macjim.saleskiosk.data.api.AuthInterceptor;
+import com.macjim.saleskiosk.data.api.JoyErrorParser;
+import com.macjim.saleskiosk.data.api.TokenStore;
 import com.macjim.saleskiosk.data.db.AppDatabase;
 import com.macjim.saleskiosk.data.db.SettingKeys;
 import com.macjim.saleskiosk.data.db.entity.AuditLogEntity;
 import com.macjim.saleskiosk.data.db.entity.SettingEntity;
-import com.macjim.saleskiosk.data.db.entity.StoreConfigEntity;
 import com.macjim.saleskiosk.ui.settings.SettingsRules;
 
 import java.io.IOException;
 
-import retrofit2.Response;
-
-/** Register, rotate, paste, and PIN changes. Tokens and PINs are never written to the audit log. */
+/** PIN changes, API URL, and Joy test login. Credentials and tokens are never audited. */
 public final class DeviceSession {
 
     public static final class Outcome {
@@ -35,92 +28,19 @@ public final class DeviceSession {
         }
     }
 
-    public static final class HealthHit {
+    public static final class LoginHit {
         public final boolean ok;
-        public final String serverTime;
         public final long latencyMs;
         public final String message;
 
-        public HealthHit(boolean ok, String serverTime, long latencyMs, String message) {
+        public LoginHit(boolean ok, long latencyMs, String message) {
             this.ok = ok;
-            this.serverTime = serverTime == null ? "" : serverTime;
             this.latencyMs = latencyMs;
             this.message = message == null ? "" : message;
         }
     }
 
     private DeviceSession() {
-    }
-
-    public static Outcome register(AppDatabase db, KioskApi api, DeviceTokenStore tokens, String pairing) {
-        if (!SettingsRules.pairingCode(pairing)) {
-            return new Outcome(false, "digits");
-        }
-        StoreConfigEntity store = db.configDao().getStore();
-        RegisterRequest body = new RegisterRequest();
-        body.pairingCode = pairing;
-        body.storeCode = store == null || store.storeCode.isEmpty() ? "SJDM" : store.storeCode;
-        String device = db.settingDao().get(SettingKeys.DEVICE_ID);
-        body.deviceId = device == null ? "" : device;
-        body.deviceModel = Build.MODEL == null ? "" : Build.MODEL;
-        body.androidVersion = Build.VERSION.RELEASE == null ? "" : Build.VERSION.RELEASE;
-        body.appVersion = BuildConfig.VERSION_NAME;
-        try {
-            Response<RegisterResponse> response = api.register(body).execute();
-            if (response.isSuccessful() && response.body() != null && tokenOf(response.body()) != null) {
-                saveToken(db, tokens, response.body(), store);
-                return new Outcome(true, "registered");
-            }
-            return new Outcome(false, errorMessage(response));
-        } catch (IOException e) {
-            return new Outcome(false, "offline");
-        }
-    }
-
-    public static Outcome rotate(AppDatabase db, KioskApi api, DeviceTokenStore tokens) {
-        String current = tokens.get();
-        if (current == null || current.isEmpty()) {
-            return new Outcome(false, "missing");
-        }
-        try {
-            Response<RegisterResponse> response = api.rotateToken().execute();
-            if (response.isSuccessful() && response.body() != null && tokenOf(response.body()) != null) {
-                StoreConfigEntity store = db.configDao().getStore();
-                saveToken(db, tokens, response.body(), store);
-                return new Outcome(true, "rotated");
-            }
-            if (response.code() == 401) {
-                db.settingDao().put(new SettingEntity(SettingKeys.AUTH_REQUIRED, "true"));
-            }
-            return new Outcome(false, errorMessage(response));
-        } catch (IOException e) {
-            return new Outcome(false, "offline");
-        }
-    }
-
-    public static Outcome paste(AppDatabase db, DeviceTokenStore tokens, String raw) {
-        String token = SettingsRules.pastedToken(raw);
-        if (token == null) {
-            return new Outcome(false, "empty");
-        }
-        tokens.put(token);
-        db.settingDao().put(new SettingEntity(SettingKeys.AUTH_REQUIRED, "false"));
-        return new Outcome(true, "pasted");
-    }
-
-    public static HealthHit health(KioskApi api) {
-        long started = System.nanoTime();
-        try {
-            Response<HealthResponse> response = api.health().execute();
-            long latency = (System.nanoTime() - started) / 1_000_000L;
-            if (response.isSuccessful() && response.body() != null && "ok".equals(response.body().status)) {
-                return new HealthHit(true, response.body().serverTime, latency, "");
-            }
-            return new HealthHit(false, "", latency, errorMessage(response));
-        } catch (IOException e) {
-            long latency = (System.nanoTime() - started) / 1_000_000L;
-            return new HealthHit(false, "", latency, "offline");
-        }
     }
 
     public static Outcome saveUrl(AppDatabase db, String raw, boolean live) {
@@ -130,6 +50,36 @@ public final class DeviceSession {
         }
         db.settingDao().put(new SettingEntity(SettingKeys.API_BASE_URL, url));
         return new Outcome(true, url);
+    }
+
+    /** Calls Joy login-user and caches the access token. Never logs secrets. */
+    public static LoginHit testLogin(Context context, AppDatabase db, TokenStore tokens) {
+        String base = "";
+        try {
+            String stored = db.settingDao().get(SettingKeys.API_BASE_URL);
+            if (stored != null) {
+                base = stored;
+            }
+        } catch (RuntimeException ignored) {
+            base = "";
+        }
+        long started = System.nanoTime();
+        try {
+            AuthInterceptor auth = ApiClient.authFor(context, tokens, base);
+            String token = auth.loginBlocking();
+            long latency = (System.nanoTime() - started) / 1_000_000L;
+            if (token == null || token.isEmpty()) {
+                return new LoginHit(false, latency, "Login failed");
+            }
+            db.settingDao().put(new SettingEntity(SettingKeys.AUTH_REQUIRED, "false"));
+            return new LoginHit(true, latency, "OK");
+        } catch (IOException e) {
+            long latency = (System.nanoTime() - started) / 1_000_000L;
+            return new LoginHit(false, latency, "offline");
+        } catch (RuntimeException e) {
+            long latency = (System.nanoTime() - started) / 1_000_000L;
+            return new LoginHit(false, latency, "Login failed");
+        }
     }
 
     /** Null when the PIN was changed. The digits are not audited. */
@@ -175,37 +125,8 @@ public final class DeviceSession {
         db.auditDao().insert(entry);
     }
 
-    private static void saveToken(AppDatabase db, DeviceTokenStore tokens, RegisterResponse body,
-                                  StoreConfigEntity store) {
-        tokens.put(body.deviceToken);
-        db.settingDao().put(new SettingEntity(SettingKeys.AUTH_REQUIRED, "false"));
-        if (body.storeCode == null || body.storeCode.isEmpty()) {
-            return;
-        }
-        StoreConfigEntity row = store == null ? new StoreConfigEntity() : store;
-        if (!body.storeCode.equals(row.storeCode)) {
-            row.storeCode = body.storeCode;
-            db.configDao().upsertStore(row);
-        }
-    }
-
-    private static String tokenOf(RegisterResponse body) {
-        if (body.deviceToken == null || body.deviceToken.trim().isEmpty()) {
-            return null;
-        }
-        return body.deviceToken;
-    }
-
-    private static String errorMessage(Response<?> response) {
-        try {
-            String raw = response.errorBody() == null ? "" : response.errorBody().string();
-            ApiErrorResponse error = raw.isEmpty() ? null : ApiClient.gson().fromJson(raw, ApiErrorResponse.class);
-            if (error != null && error.error != null && error.error.message != null && !error.error.message.isEmpty()) {
-                return error.error.message;
-            }
-        } catch (IOException | RuntimeException ignored) {
-            return "http";
-        }
-        return "http";
+    /** Prefer JoyErrorParser for display; kept for any leftover call sites. */
+    public static String joyMessage(String rawJson) {
+        return JoyErrorParser.message(rawJson);
     }
 }

@@ -4,10 +4,13 @@ import com.google.gson.annotations.SerializedName;
 
 import java.util.List;
 
-public class DaysResponse {
+public final class ValidateSalesRequest {
+
+    @SerializedName("sales_date")
+    public String salesDate;
+
     @SerializedName("store_code")
     public String storeCode;
-    public List<DayDto> days;
-    @SerializedName("server_time")
-    public String serverTime;
+
+    public List<ValidateSalesItemRequest> items;
 }

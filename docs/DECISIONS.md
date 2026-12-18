@@ -117,3 +117,10 @@ Choices made where the build spec did not name a type or a file.
 - `applyPolicies()` runs only when this app is device owner. `DISALLOW_FACTORY_RESET` is left off so a production device can still be cleared by a factory reset.
 - `startLockTask()` runs on resume when maintenance is off, lock task is off, and the keyguard is not showing. Without device owner that call is Android screen pinning, and Settings shows the red pinning banner.
 - Maintenance allow-lists `com.android.settings`, stops lock task, and starts it again when the five minutes end. A debug or testOnly install can remove device owner. A release install cannot, and the setup doc says to factory reset.
+
+## API Step A1 (Joy DSR, Dec 18)
+
+- `KioskApi` and the old `/api/kiosk/v1` device-token / config / items / sales-batches surface are gone. `DsrApi` has the five Joy endpoints only. Option A: the 4-digit PIN lock stays; API login is silent in the background.
+- Live credentials (`DSR_BASE_URL`, `DSR_USERNAME`, `DSR_PASSWORD`) come from `local.properties` into `BuildConfig`. Mock flavor needs none. The access token and login time sit in EncryptedSharedPreferences. On HTTP 401 the client logs in once and retries the failed call once. Credentials and tokens are never logged.
+- `manual_price` serializes from `BigDecimal` as a JSON number with scale 2. Joy errors parse `{ statusCode, timestamp, path, message }` and also tolerate `error` or a string-array `message`.
+- Settings › API keeps an https base URL and **Test login**. Register / rotate / paste token are removed. Pull is local bootstrap only until A2; outbox POST waits for A4 validate-sales.

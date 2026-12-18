@@ -1,0 +1,17 @@
+[
+  {
+    "promo_assigned": "SNE",
+    "promos": [
+      {
+        "promo_code": "188660",
+        "promo_name": "R.SINAGOTE",
+        "promo_position": "HEAD"
+      },
+      {
+        "promo_code": "188661",
+        "promo_name": "J.DOE",
+        "promo_position": "MEMBER"
+      }
+    ]
+  }
+]

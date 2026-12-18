@@ -15,6 +15,17 @@
         android:paddingEnd="@dimen/screen_padding">
 
         <TextView
+            android:id="@+id/settings_back"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/min_touch"
+            android:fontFamily="@font/roboto_medium"
+            android:gravity="center_vertical"
+            android:paddingEnd="12dp"
+            android:text="@string/back_home"
+            android:textColor="@color/primary_blue"
+            android:textSize="16sp" />
+
+        <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -168,13 +179,6 @@
                 android:fontFamily="@font/roboto_regular"
                 android:textColor="@color/text_primary" />
 
-            <TextView
-                android:id="@+id/settings_token"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:fontFamily="@font/roboto_regular"
-                android:textColor="@color/text_secondary" />
-
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/settings_url_edit"
                 style="@style/Widget.SalesKiosk.CardAction"
@@ -183,32 +187,11 @@
                 android:text="@string/settings_base_url" />
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/settings_register"
-                style="@style/Widget.SalesKiosk.PrimaryButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_register" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/settings_rotate"
-                style="@style/Widget.SalesKiosk.CardAction"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_rotate" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/settings_paste"
-                style="@style/Widget.SalesKiosk.CardAction"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/settings_paste" />
-
-            <com.google.android.material.button.MaterialButton
                 android:id="@+id/settings_test"
                 style="@style/Widget.SalesKiosk.CardAction"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/settings_test" />
+                android:text="@string/settings_test_login" />
 
             <TextView
                 android:id="@+id/settings_health"
@@ -413,5 +396,5 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_margin="@dimen/screen_padding"
-        android:text="@string/close_screen" />
+        android:text="@string/back_home" />
 </LinearLayout>

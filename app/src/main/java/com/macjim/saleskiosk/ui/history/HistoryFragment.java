@@ -67,6 +67,11 @@ public class HistoryFragment extends Fragment implements MasterPinSheet.Host {
         offline = view.findViewById(R.id.offline_label);
         clear = view.findViewById(R.id.history_clear);
         clear.setOnClickListener(v -> askClear());
+        view.findViewById(R.id.history_back).setOnClickListener(v -> {
+            if (getActivity() instanceof KioskActivity) {
+                ((KioskActivity) getActivity()).showHome();
+            }
+        });
         view.findViewById(R.id.history_close).setOnClickListener(v -> {
             if (getActivity() instanceof KioskActivity) {
                 ((KioskActivity) getActivity()).showHome();

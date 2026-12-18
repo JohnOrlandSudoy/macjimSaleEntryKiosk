@@ -3,25 +3,29 @@ package com.macjim.saleskiosk.data.api;
 import android.content.Context;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.macjim.saleskiosk.data.api.dto.ApiErrorResponse;
-import com.macjim.saleskiosk.data.api.dto.BatchResponse;
-import com.macjim.saleskiosk.data.api.dto.ClearResponse;
-import com.macjim.saleskiosk.data.api.dto.DaysResponse;
-import com.macjim.saleskiosk.data.api.dto.ItemDto;
-import com.macjim.saleskiosk.data.api.dto.ItemsResponse;
-import com.macjim.saleskiosk.data.api.dto.SalesBatchBody;
-import com.macjim.saleskiosk.data.api.dto.StoreConfigResponse;
+import com.google.gson.reflect.TypeToken;
+import com.macjim.saleskiosk.data.api.dto.DayStatusDto;
+import com.macjim.saleskiosk.data.api.dto.PromoListStoreDto;
+import com.macjim.saleskiosk.data.api.dto.ValidateSalesItemRequest;
+import com.macjim.saleskiosk.data.api.dto.ValidateSalesRequest;
+import com.macjim.saleskiosk.data.api.dto.ValidateSalesResponse;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Type;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -37,33 +41,50 @@ import okhttp3.ResponseBody;
 import okio.Buffer;
 
 /**
- * Answers every kiosk endpoint from {@code assets/mock} and remembers batches in memory.
- * Settings toggles call the static methods.
+ * Answers Joy's five DSR endpoints from {@code assets/mock} and keeps validate-sales state in memory.
+ * Settings toggles and query {@code ?mock=} hooks call the static methods.
  */
 public final class MockApiInterceptor implements Interceptor {
 
-    public static final String ETAG = "\"17\"";
-
     private static final MediaType JSON = MediaType.parse("application/json");
+    private static final Set<String> FIXTURE_STORES = new HashSet<>();
+    private static final Type PROMO_LIST_TYPE = new TypeToken<List<PromoListStoreDto>>() {
+    }.getType();
+    private static final Type DAY_STATUSES_TYPE = new TypeToken<List<DayStatusDto>>() {
+    }.getType();
+
+    static {
+        FIXTURE_STORES.add("SNE");
+        FIXTURE_STORES.add("SJDM");
+    }
+
+    /** Fixed date that always returns 409 finalized (staging Nov 28). */
+    private static final String DATE_FINALIZED = "2026-11-28";
+
     private static final List<MockApiInterceptor> ALL = new CopyOnWriteArrayList<>();
     private static volatile MockApiInterceptor current;
 
     private final Context context;
     private final Gson gson = ApiClient.gson();
-    private final Map<String, StoredBatch> batches = new HashMap<>();
-    private final Map<String, Integer> revisions = new HashMap<>();
-    private final Set<String> locked = new HashSet<>();
-    private final Map<String, ClearResponse> clears = new HashMap<>();
-    private int batchSeq;
-    private int clearSeq;
+
+    private final Map<String, StoredIdempotency> idempotency = new HashMap<>();
+    private final Set<String> submittedDays = new HashSet<>();
+    private final Set<String> knownPromoCodes = new HashSet<>();
+    private final Map<String, CatalogItem> catalog = new HashMap<>();
+
     private boolean simulateOffline;
     private boolean simulate500;
     private boolean simulate401;
+    private boolean simulateInvalid;
+    private boolean simulateAlreadySubmitted;
+    private boolean simulateFinalized;
+    private boolean simulateBeingProcessed;
+    private boolean simulate429;
     private long delayMs;
-    private StoreConfigResponse config;
-    private List<ItemDto> items;
-    private String daysJson;
-    private String historyJson;
+
+    private String promoListJson;
+    private String dayStatusesJson;
+    private String storePromoSalesJson;
 
     public MockApiInterceptor(Context context) {
         this.context = context.getApplicationContext();
@@ -71,7 +92,6 @@ public final class MockApiInterceptor implements Interceptor {
         current = this;
     }
 
-    /** The interceptor just installed. Tests keep this reference if another client is created later. */
     public static MockApiInterceptor newest() {
         return ALL.get(ALL.size() - 1);
     }
@@ -82,10 +102,6 @@ public final class MockApiInterceptor implements Interceptor {
 
     public void resetState() {
         clearState();
-    }
-
-    public void approveRequest(String requestId) {
-        markApproved(requestId);
     }
 
     public static void simulateOffline(boolean on) {
@@ -106,23 +122,45 @@ public final class MockApiInterceptor implements Interceptor {
         }
     }
 
+    public static void simulateInvalid(boolean on) {
+        if (current != null) {
+            current.simulateInvalid = on;
+        }
+    }
+
+    public static void simulateAlreadySubmitted(boolean on) {
+        if (current != null) {
+            current.simulateAlreadySubmitted = on;
+        }
+    }
+
+    public static void simulateFinalized(boolean on) {
+        if (current != null) {
+            current.simulateFinalized = on;
+        }
+    }
+
+    public static void simulateBeingProcessed(boolean on) {
+        if (current != null) {
+            current.simulateBeingProcessed = on;
+        }
+    }
+
+    public static void simulate429(boolean on) {
+        if (current != null) {
+            current.simulate429 = on;
+        }
+    }
+
     public static void setDelayMs(long delayMs) {
         if (current != null) {
             current.delayMs = delayMs;
         }
     }
 
-    /** Clears batches, locks, and clear-requests. Used by tests and the later Reset toggle. */
     public static void reset() {
         if (current != null) {
             current.clearState();
-        }
-    }
-
-    /** Test hook: the next status poll for this id returns APPROVED. */
-    public static void approve(String requestId) {
-        if (current != null) {
-            current.markApproved(requestId);
         }
     }
 
@@ -139,322 +177,378 @@ public final class MockApiInterceptor implements Interceptor {
             throw new IOException("simulated offline");
         }
         Request request = chain.request();
-        if (simulate500) {
-            return json(request, 500, error("INTERNAL", "Simulated server error"));
+        String mockQuery = request.url().queryParameter("mock");
+        if (mockQuery != null) {
+            applyMockQuery(mockQuery);
         }
-        String route = route(request.url().encodedPath());
-        if (simulate401 && !route.equals("health") && !route.equals("devices/register")) {
-            return json(request, 401, error("UNAUTHORIZED", "Simulated unauthorised"));
+        if (simulate500 || "500".equals(mockQuery)) {
+            return joy(request, 500, "Simulated server error");
         }
-        synchronized (this) {
-            return dispatch(request, route);
-        }
-    }
-
-    private Response dispatch(Request request, String route) throws IOException {
-        if (route.equals("health") && request.method().equals("GET")) {
-            return json(request, 200, "{\"status\":\"ok\",\"api_version\":\"1.0\",\"server_time\":\"2026-11-25T18:40:00+08:00\"}");
-        }
-        if (route.equals("devices/register") && request.method().equals("POST")) {
-            return register(request);
-        }
-        if (route.equals("devices/token/rotate") && request.method().equals("POST")) {
-            return json(request, 200, "{\"device_token\":\"kdt_mock_rotated\",\"token_expires_at\":\"2027-05-25T00:00:00+08:00\",\"device_id\":\"mock\",\"store_code\":\"SJDM\"}");
-        }
-        if (route.equals("items/lookup") && request.method().equals("GET")) {
-            return lookup(request);
-        }
-        if (route.equals("items") && request.method().equals("GET")) {
-            return items(request);
-        }
-        if (route.equals("sales-batches") && request.method().equals("POST")) {
-            return postBatch(request);
-        }
-        if (route.startsWith("sales-batches/") && request.method().equals("GET")) {
-            return getBatch(request, route.substring("sales-batches/".length()));
-        }
-        if (route.startsWith("clear-requests/") && request.method().equals("GET")) {
-            return clearStatus(request, route.substring("clear-requests/".length()));
-        }
-        String[] parts = route.split("/");
-        if (parts.length >= 3 && parts[0].equals("stores")) {
-            String store = parts[1];
-            if (parts.length == 3 && parts[2].equals("config") && request.method().equals("GET")) {
-                return config(request);
-            }
-            if (parts.length == 3 && parts[2].equals("days") && request.method().equals("GET")) {
-                return days(request);
-            }
-            if (parts.length == 4 && parts[2].equals("days") && request.method().equals("GET")) {
-                return oneDay(request, parts[3]);
-            }
-            if (parts.length == 3 && parts[2].equals("history") && request.method().equals("GET")) {
-                return json(request, 200, history());
-            }
-            if (parts.length == 5 && parts[2].equals("weeks") && parts[4].equals("clear-requests") && request.method().equals("POST")) {
-                return clearWeek(request, store, parts[3]);
-            }
-        }
-        return json(request, 404, error("NOT_FOUND", "No mock route"));
-    }
-
-    private Response config(Request request) throws IOException {
-        if (ETAG.equals(request.header("If-None-Match"))) {
-            return new Response.Builder()
-                    .request(request)
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(304)
-                    .message("Not Modified")
-                    .header("ETag", ETAG)
-                    .body(ResponseBody.create(new byte[0], JSON))
+        if (simulate429 || "429".equals(mockQuery)) {
+            return json(request, 429, joyErrorBody(request, 429, "Too many requests"))
+                    .newBuilder()
+                    .header("Retry-After", "30")
                     .build();
         }
-        return json(request, 200, read("mock/config.json")).newBuilder().header("ETag", ETAG).build();
+        String route = route(request.url().encodedPath());
+        if (simulate401 && !route.equals("auth/login-user")) {
+            return joy(request, 401, "Simulated unauthorised");
+        }
+        synchronized (this) {
+            return dispatch(request, route, mockQuery);
+        }
     }
 
-    private Response items(Request request) throws IOException {
-        int limit = 50;
-        String limitRaw = request.url().queryParameter("limit");
-        if (limitRaw != null) {
-            try {
-                limit = Integer.parseInt(limitRaw);
-            } catch (NumberFormatException ignored) {
-                limit = 50;
-            }
-        }
-        if (limit < 1) {
-            limit = 50;
-        }
-        int start = 0;
-        String cursor = request.url().queryParameter("cursor");
-        if (cursor != null && !cursor.isEmpty()) {
-            try {
-                start = Integer.parseInt(cursor);
-            } catch (NumberFormatException e) {
-                return json(request, 400, error("BAD_REQUEST", "Bad cursor"));
-            }
-        }
-        List<ItemDto> all = items();
-        if (start < 0 || start > all.size()) {
-            start = all.size();
-        }
-        int end = Math.min(start + limit, all.size());
-        ItemsResponse page = new ItemsResponse();
-        page.items = new ArrayList<>(all.subList(start, end));
-        page.nextCursor = end < all.size() ? Integer.toString(end) : null;
-        page.serverTime = "2026-11-25T18:40:00+08:00";
-        return json(request, 200, gson.toJson(page));
+    private void applyMockQuery(String mockQuery) {
+        simulateInvalid = "invalid".equals(mockQuery) || "400".equals(mockQuery);
+        simulateAlreadySubmitted = "409-once".equals(mockQuery) || "already".equals(mockQuery);
+        simulateFinalized = "409-finalized".equals(mockQuery) || "finalized".equals(mockQuery);
+        simulateBeingProcessed = "409-processing".equals(mockQuery) || "processing".equals(mockQuery);
+        simulate429 = "429".equals(mockQuery);
+        simulate500 = "500".equals(mockQuery);
     }
 
-    private Response lookup(Request request) throws IOException {
-        String barcode = request.url().queryParameter("barcode");
-        for (ItemDto item : items()) {
-            if (item.barcode.equals(barcode)) {
-                return json(request, 200, gson.toJson(item));
-            }
+    private Response dispatch(Request request, String route, String mockQuery) throws IOException {
+        if (route.equals("auth/login-user") && request.method().equals("POST")) {
+            return login(request);
         }
-        return json(request, 404, error("NOT_FOUND", "Barcode not in item master"));
+        if (route.equals("daily-sales-validator/promo-list") && request.method().equals("GET")) {
+            return promoList(request);
+        }
+        if (route.equals("daily-sales-validator/validate-sales") && request.method().equals("POST")) {
+            return validateSales(request, mockQuery);
+        }
+        if (route.equals("daily-sales-validator/day-statuses") && request.method().equals("GET")) {
+            return dayStatuses(request);
+        }
+        if (route.equals("daily-sales-validator/store-promo-sales") && request.method().equals("GET")) {
+            return storePromoSales(request);
+        }
+        return joy(request, 404, "No mock route: " + route);
     }
 
-    private Response days(Request request) throws IOException {
-        DaysResponse fixture = gson.fromJson(days(), DaysResponse.class);
+    private Response login(Request request) throws IOException {
+        JsonObject raw = JsonParser.parseString(body(request)).getAsJsonObject();
+        String username = text(raw, "username");
+        String password = text(raw, "password");
+        if (username.isEmpty() || password.isEmpty()) {
+            return joy(request, 401, "Invalid username or password");
+        }
+        return json(request, 201, "{\"accessToken\":\"kdt_mock_access\"}");
+    }
+
+    private Response promoList(Request request) throws IOException {
+        Response auth = requireBearer(request);
+        if (auth != null) {
+            return auth;
+        }
+        String store = request.url().queryParameter("store_code");
+        if (store != null && !store.isEmpty() && !FIXTURE_STORES.contains(store)) {
+            return json(request, 200, "[]");
+        }
+        List<PromoListStoreDto> rows = gson.fromJson(promoListFixture(), PROMO_LIST_TYPE);
+        if (store != null && FIXTURE_STORES.contains(store) && rows != null && !rows.isEmpty()) {
+            rows.get(0).promoAssigned = store;
+        }
+        return json(request, 200, gson.toJson(rows));
+    }
+
+    private Response dayStatuses(Request request) throws IOException {
+        Response auth = requireBearer(request);
+        if (auth != null) {
+            return auth;
+        }
+        String store = request.url().queryParameter("store_code");
+        if (store != null && !store.isEmpty() && !FIXTURE_STORES.contains(store)) {
+            return json(request, 200, "[]");
+        }
+        List<DayStatusDto> all = gson.fromJson(dayStatusesFixture(), DAY_STATUSES_TYPE);
         String from = request.url().queryParameter("from");
         String to = request.url().queryParameter("to");
-        DaysResponse filtered = new DaysResponse();
-        filtered.storeCode = fixture.storeCode;
-        filtered.serverTime = fixture.serverTime;
-        filtered.days = new ArrayList<>();
-        if (fixture.days != null) {
-            for (com.macjim.saleskiosk.data.api.dto.DayDto day : fixture.days) {
-                if (from != null && day.businessDate.compareTo(from) < 0) {
+        List<DayStatusDto> filtered = new ArrayList<>();
+        if (all != null) {
+            for (DayStatusDto row : all) {
+                if (from != null && row.date.compareTo(from) < 0) {
                     continue;
                 }
-                if (to != null && day.businessDate.compareTo(to) > 0) {
+                if (to != null && row.date.compareTo(to) > 0) {
                     continue;
                 }
-                filtered.days.add(day);
+                filtered.add(row);
             }
         }
         return json(request, 200, gson.toJson(filtered));
     }
 
-    private Response oneDay(Request request, String date) throws IOException {
-        DaysResponse fixture = gson.fromJson(days(), DaysResponse.class);
-        if (fixture.days != null) {
-            for (com.macjim.saleskiosk.data.api.dto.DayDto day : fixture.days) {
-                if (date.equals(day.businessDate)) {
-                    return json(request, 200, gson.toJson(day));
+    private Response storePromoSales(Request request) throws IOException {
+        Response auth = requireBearer(request);
+        if (auth != null) {
+            return auth;
+        }
+        String store = request.url().queryParameter("store_code");
+        if (store != null && !store.isEmpty() && !FIXTURE_STORES.contains(store)) {
+            return json(request, 200, "{\"store_code\":" + gson.toJson(store) + ",\"dates\":[]}");
+        }
+        String fixture = storePromoSalesFixture();
+        if (store != null && FIXTURE_STORES.contains(store)) {
+            JsonObject root = JsonParser.parseString(fixture).getAsJsonObject();
+            root.addProperty("store_code", store);
+            fixture = gson.toJson(root);
+        }
+        return json(request, 200, fixture);
+    }
+
+    private Response validateSales(Request request, String mockQuery) throws IOException {
+        Response auth = requireBearer(request);
+        if (auth != null) {
+            return auth;
+        }
+        String contentType = request.header("Content-Type");
+        if (contentType == null || !contentType.toLowerCase(Locale.US).contains("application/json")) {
+            return joy(request, 400, "Content-Type must be application/json");
+        }
+        String clientApp = request.header("X-Client-App");
+        if (!"barcode".equals(clientApp)) {
+            return joy(request, 400, "X-Client-App must be barcode");
+        }
+        String key = request.header("Idempotency-Key");
+        if (key == null || key.isEmpty()) {
+            return joy(request, 400, "Missing Idempotency-Key");
+        }
+
+        String raw = body(request);
+        String hash = sha256(raw);
+        StoredIdempotency previous = idempotency.get(key);
+        if (previous != null) {
+            if (!previous.hash.equals(hash)) {
+                return joy(request, 409, "Idempotency-Key was already used with a different request body");
+            }
+            return json(request, previous.httpCode, previous.body);
+        }
+
+        if (simulateBeingProcessed || "409-processing".equals(mockQuery)) {
+            return storeIdempotency(request, key, hash, 409,
+                    joyErrorBody(request, 409, "Submission for this date is being processed. Try again later."));
+        }
+        if (simulateFinalized || "409-finalized".equals(mockQuery)) {
+            return storeIdempotency(request, key, hash, 409,
+                    joyErrorBody(request, 409, "This date is finalized. Changes are made in the portal."));
+        }
+
+        ValidateSalesRequest payload = gson.fromJson(raw, ValidateSalesRequest.class);
+        if (payload == null || payload.salesDate == null || payload.storeCode == null || payload.items == null) {
+            return joy(request, 400, "Invalid request body");
+        }
+        if (DATE_FINALIZED.equals(payload.salesDate)) {
+            return storeIdempotency(request, key, hash, 409,
+                    joyErrorBody(request, 409, "This date is finalized. Changes are made in the portal."));
+        }
+
+        String dayKey = payload.storeCode + "|" + payload.salesDate;
+        if (simulateAlreadySubmitted || submittedDays.contains(dayKey)) {
+            return storeIdempotency(request, key, hash, 409,
+                    joyErrorBody(request, 409,
+                            "Sales for this store and date already exist. You may only submit once."));
+        }
+
+        ensurePromoCodes();
+        ensureCatalog();
+        if (simulateInvalid) {
+            return storeIdempotency(request, key, hash, 400,
+                    joyErrorBody(request, 400, "Invalid barcode or promo code"));
+        }
+        String validationError = validateItems(payload);
+        if (validationError != null) {
+            return storeIdempotency(request, key, hash, 400, joyErrorBody(request, 400, validationError));
+        }
+
+        String success = buildValidateSalesResponse(payload);
+        submittedDays.add(dayKey);
+        idempotency.put(key, new StoredIdempotency(hash, 201, success));
+        return json(request, 201, success);
+    }
+
+    private Response storeIdempotency(Request request, String key, String hash, int code, String body) {
+        idempotency.put(key, new StoredIdempotency(hash, code, body));
+        return json(request, code, body);
+    }
+
+    private String validateItems(ValidateSalesRequest payload) {
+        for (ValidateSalesItemRequest item : payload.items) {
+            if (item == null) {
+                return "Invalid item";
+            }
+            if (isTriggered(item.barcodeNo, "MOCK_INVALID", "INVALID_BARCODE")
+                    || isTriggered(item.promoCode, "MOCK_INVALID_PROMO", "INVALID_PROMO")) {
+                return "Invalid barcode or promo code";
+            }
+            if (item.promoCode == null || item.promoCode.isEmpty() || !knownPromoCodes.contains(item.promoCode)) {
+                return "Invalid barcode or promo code";
+            }
+            if (item.barcodeNo == null || item.barcodeNo.isEmpty()) {
+                return "Invalid barcode or promo code";
+            }
+            if (!catalog.containsKey(item.barcodeNo)) {
+                return "Invalid barcode or promo code";
+            }
+            if (item.manualPrice == null || item.manualPrice.signum() <= 0) {
+                return "manual_price must be greater than zero";
+            }
+            if (item.qty < 1) {
+                return "qty must be at least 1";
+            }
+        }
+        return null;
+    }
+
+    private static boolean isTriggered(String value, String... tokens) {
+        if (value == null) {
+            return false;
+        }
+        for (String token : tokens) {
+            if (token.equalsIgnoreCase(value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String buildValidateSalesResponse(ValidateSalesRequest payload) throws IOException {
+        Map<String, List<ValidateSalesResponse.ValidateSalesItemResponse>> byPromo = new LinkedHashMap<>();
+        BigDecimal gross = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        int qtyTotal = 0;
+        for (ValidateSalesItemRequest item : payload.items) {
+            CatalogItem cat = catalog.get(item.barcodeNo);
+            ValidateSalesResponse.ValidateSalesItemResponse row =
+                    new ValidateSalesResponse.ValidateSalesItemResponse();
+            row.itemId = cat.itemId;
+            row.barcodeNo = item.barcodeNo;
+            row.stockNo = cat.stockNo;
+            row.itemDesc = cat.itemDesc;
+            row.manualPrice = item.manualPrice.setScale(2, RoundingMode.HALF_UP);
+            row.qty = item.qty;
+            row.discPct = item.discPct == null ? 0.0 : item.discPct.doubleValue();
+            row.customerInfo = item.customerInfo == null ? "" : item.customerInfo;
+            row.systemPrice = cat.systemPrice;
+            byPromo.computeIfAbsent(item.promoCode, ignored -> new ArrayList<>()).add(row);
+            BigDecimal lineGross = row.manualPrice.multiply(BigDecimal.valueOf(item.qty))
+                    .setScale(2, RoundingMode.HALF_UP);
+            gross = gross.add(lineGross);
+            qtyTotal += item.qty;
+        }
+        ValidateSalesResponse response = new ValidateSalesResponse();
+        response.storeCode = payload.storeCode;
+        response.status = "for_matching";
+        response.portalGrossAmount = gross;
+        response.portalQty = qtyTotal;
+        response.forMatchingAt = "2026-11-29T14:32:11+08:00";
+        response.sameStoreCode = payload.storeCode;
+        response.sameStoreAmount = gross;
+        response.sameStoreQty = qtyTotal;
+        response.promos = new ArrayList<>();
+        for (Map.Entry<String, List<ValidateSalesResponse.ValidateSalesItemResponse>> entry : byPromo.entrySet()) {
+            ValidateSalesResponse.ValidateSalesPromoResponse promo =
+                    new ValidateSalesResponse.ValidateSalesPromoResponse();
+            promo.promoCode = entry.getKey();
+            promo.items = entry.getValue();
+            response.promos.add(promo);
+        }
+        return gson.toJson(response);
+    }
+
+    private Response requireBearer(Request request) {
+        String auth = request.header("Authorization");
+        if (auth == null || !auth.regionMatches(true, 0, "Bearer ", 0, 7)
+                || auth.length() <= 7 || auth.substring(7).trim().isEmpty()) {
+            return joy(request, 401, "Missing or invalid Authorization header");
+        }
+        return null;
+    }
+
+    private void ensurePromoCodes() throws IOException {
+        if (!knownPromoCodes.isEmpty()) {
+            return;
+        }
+        List<PromoListStoreDto> rows = gson.fromJson(promoListFixture(), PROMO_LIST_TYPE);
+        if (rows != null) {
+            for (PromoListStoreDto store : rows) {
+                if (store.promos != null) {
+                    for (com.macjim.saleskiosk.data.api.dto.PromoListItemDto promo : store.promos) {
+                        knownPromoCodes.add(promo.promoCode);
+                    }
                 }
             }
         }
-        return json(request, 404, error("NOT_FOUND", "Day not found"));
     }
 
-    private Response postBatch(Request request) throws IOException {
-        String raw = body(request);
-        String key = request.header("Idempotency-Key");
-        if (key == null || key.isEmpty()) {
-            return json(request, 400, error("BAD_REQUEST", "Missing Idempotency-Key"));
+    private void ensureCatalog() throws IOException {
+        if (!catalog.isEmpty()) {
+            return;
         }
-        String hash = sha256(raw);
-        StoredBatch previous = batches.get(key);
-        if (previous != null) {
-            if (!previous.hash.equals(hash)) {
-                return json(request, 409, error("IDEMPOTENCY_KEY_MISMATCH", "Key was used with a different body"));
-            }
-            if (previous.code == 201) {
-                ApiErrorResponse duplicate = new ApiErrorResponse();
-                duplicate.error = new ApiErrorResponse.Error();
-                duplicate.error.code = "DUPLICATE_SUBMISSION";
-                duplicate.error.message = "Already processed";
-                duplicate.error.requestId = "req_mock";
-                duplicate.originalResult = gson.fromJson(previous.body, BatchResponse.class);
-                return json(request, 409, gson.toJson(duplicate));
-            }
-            return json(request, previous.code, previous.body);
+        JsonObject root = JsonParser.parseString(read("mock/item_catalog.json")).getAsJsonObject();
+        for (Map.Entry<String, JsonElement> entry : root.entrySet()) {
+            JsonObject row = entry.getValue().getAsJsonObject();
+            CatalogItem item = new CatalogItem();
+            item.itemId = row.get("item_id").getAsString();
+            item.stockNo = row.get("stock_no").getAsString();
+            item.itemDesc = row.get("item_desc").getAsString();
+            item.systemPrice = row.get("system_price").getAsBigDecimal();
+            catalog.put(entry.getKey(), item);
         }
-        SalesBatchBody batch = gson.fromJson(raw, SalesBatchBody.class);
-        MockBatchChecker checked = MockBatchChecker.check(gson, batch, config(), locked);
-        if (checked.code != 0) {
-            batches.put(key, new StoredBatch(hash, checked.code, checked.body));
-            return json(request, checked.code, checked.body);
-        }
-        batchSeq++;
-        String dateKey = batch.storeCode + "|" + batch.businessDate;
-        int revision = revisions.getOrDefault(dateKey, 0) + 1;
-        revisions.put(dateKey, revision);
-        BatchResponse created = new BatchResponse();
-        created.batchId = "bat_" + batch.businessDate.replace("-", "") + "_" + batch.storeCode + "_" + batchSeq;
-        created.revision = revision;
-        created.status = "SENT";
-        created.approvalStatus = "PENDING_APPROVAL";
-        created.storeCode = batch.storeCode;
-        created.businessDate = batch.businessDate;
-        created.receivedAt = "2026-11-25T20:05:11+08:00";
-        created.serverTotals = new BatchResponse.Totals();
-        created.serverTotals.qtyTotal = batch.batchTotals.qtyTotal;
-        created.serverTotals.netTotal = batch.batchTotals.netTotal;
-        created.serverTotals.cash = batch.batchTotals.cash;
-        created.serverTotals.card = batch.batchTotals.card;
-        created.promos = new ArrayList<>();
-        created.warnings = new ArrayList<>();
-        for (SalesBatchBody.Promo promo : batch.promos) {
-            locked.add(batch.storeCode + "|" + batch.businessDate + "|" + promo.promoCode);
-            BatchResponse.Promo row = new BatchResponse.Promo();
-            row.promoCode = promo.promoCode;
-            row.status = "SENT";
-            row.locked = true;
-            row.serverNetTotal = promo.netTotal;
-            row.serverQty = promo.qtyTotal;
-            row.dayOff = promo.dayOff;
-            created.promos.add(row);
-        }
-        String body = gson.toJson(created);
-        batches.put(key, new StoredBatch(hash, 201, body));
-        return json(request, 201, body);
     }
 
-    private Response getBatch(Request request, String id) {
-        for (StoredBatch stored : batches.values()) {
-            if (stored.code == 201 && stored.body.contains("\"batch_id\":\"" + id + "\"")) {
-                return json(request, 200, stored.body);
-            }
+    private String promoListFixture() throws IOException {
+        if (promoListJson == null) {
+            promoListJson = read("mock/promo_list.json");
         }
-        return json(request, 404, error("NOT_FOUND", "Batch not found"));
+        return promoListJson;
     }
 
-    private Response clearWeek(Request request, String store, String weekKey) throws IOException {
-        JsonObject raw = JsonParser.parseString(body(request)).getAsJsonObject();
-        boolean verified = raw.has("master_pin_verified") && raw.get("master_pin_verified").getAsBoolean();
-        if (!verified) {
-            return json(request, 422, error("CLEAR_NOT_ALLOWED", "Master PIN was not verified"));
+    private String dayStatusesFixture() throws IOException {
+        if (dayStatusesJson == null) {
+            dayStatusesJson = read("mock/day_statuses.json");
         }
-        clearSeq++;
-        ClearResponse response = new ClearResponse();
-        response.requestId = "clr_" + clearSeq;
-        response.status = "PENDING_APPROVAL";
-        response.weekKey = weekKey;
-        clears.put(response.requestId, response);
-        return json(request, 202, gson.toJson(response));
+        return dayStatusesJson;
     }
 
-    private Response clearStatus(Request request, String id) {
-        ClearResponse stored = clears.get(id);
-        if (stored == null) {
-            return json(request, 404, error("NOT_FOUND", "Clear request not found"));
+    private String storePromoSalesFixture() throws IOException {
+        if (storePromoSalesJson == null) {
+            storePromoSalesJson = read("mock/store_promo_sales.json");
         }
-        return json(request, 200, gson.toJson(stored));
+        return storePromoSalesJson;
     }
 
-    private Response register(Request request) throws IOException {
-        JsonObject raw = JsonParser.parseString(body(request)).getAsJsonObject();
-        String code = raw.has("pairing_code") ? raw.get("pairing_code").getAsString() : "";
-        if (code.length() != 6) {
-            return json(request, 400, error("PAIRING_CODE_INVALID", "Pairing code must be 6 digits"));
-        }
-        String device = raw.has("device_id") ? raw.get("device_id").getAsString() : "";
-        String store = raw.has("store_code") ? raw.get("store_code").getAsString() : "SJDM";
-        return json(request, 200, "{\"device_token\":\"kdt_mock_sjdm\",\"token_expires_at\":\"2027-05-25T00:00:00+08:00\",\"device_id\":"
-                + gson.toJson(device) + ",\"store_code\":" + gson.toJson(store) + "}");
+    private Response joy(Request request, int code, String message) {
+        return json(request, code, joyErrorBody(request, code, message));
     }
 
-    private void markApproved(String requestId) {
-        synchronized (this) {
-            ClearResponse stored = clears.get(requestId);
-            if (stored != null) {
-                stored.status = "APPROVED";
-            }
+    private String joyErrorBody(Request request, int statusCode, String message) {
+        JsonObject body = new JsonObject();
+        body.addProperty("statusCode", statusCode);
+        body.addProperty("timestamp", Instant.now().toString());
+        if (request != null) {
+            body.addProperty("path", request.url().encodedPath());
+        } else {
+            body.addProperty("path", "/api/daily-sales-validator/validate-sales");
         }
+        body.addProperty("message", message);
+        return gson.toJson(body);
     }
 
     private void clearState() {
         synchronized (this) {
-            batches.clear();
-            revisions.clear();
-            locked.clear();
-            clears.clear();
+            idempotency.clear();
+            submittedDays.clear();
             simulateOffline = false;
             simulate500 = false;
             simulate401 = false;
+            simulateInvalid = false;
+            simulateAlreadySubmitted = false;
+            simulateFinalized = false;
+            simulateBeingProcessed = false;
+            simulate429 = false;
             delayMs = 0;
         }
-    }
-
-    private StoreConfigResponse config() throws IOException {
-        if (config == null) {
-            config = gson.fromJson(read("mock/config.json"), StoreConfigResponse.class);
-        }
-        return config;
-    }
-
-    private List<ItemDto> items() throws IOException {
-        if (items == null) {
-            items = new ArrayList<>();
-            addItems(items, "mock/items_page1.json");
-            addItems(items, "mock/items_page2.json");
-        }
-        return items;
-    }
-
-    private void addItems(List<ItemDto> into, String asset) throws IOException {
-        ItemsResponse page = gson.fromJson(read(asset), ItemsResponse.class);
-        if (page.items != null) {
-            into.addAll(page.items);
-        }
-    }
-
-    private String days() throws IOException {
-        if (daysJson == null) {
-            daysJson = read("mock/days.json");
-        }
-        return daysJson;
-    }
-
-    private String history() throws IOException {
-        if (historyJson == null) {
-            historyJson = read("mock/history.json");
-        }
-        return historyJson;
     }
 
     private String read(String asset) throws IOException {
@@ -477,6 +571,13 @@ public final class MockApiInterceptor implements Interceptor {
         return buffer.readUtf8();
     }
 
+    private static String text(JsonObject raw, String key) {
+        if (!raw.has(key) || raw.get(key).isJsonNull()) {
+            return "";
+        }
+        return raw.get(key).getAsString().trim();
+    }
+
     private static String sha256(String raw) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8));
@@ -490,10 +591,6 @@ public final class MockApiInterceptor implements Interceptor {
         }
     }
 
-    private String error(String code, String message) {
-        return MockBatchChecker.error(gson, 0, code, message, null, null).body;
-    }
-
     private Response json(Request request, int code, String body) {
         return new Response.Builder()
                 .request(request)
@@ -505,8 +602,16 @@ public final class MockApiInterceptor implements Interceptor {
     }
 
     private static String route(String path) {
-        int marker = path.indexOf("/v1/");
-        String rest = marker >= 0 ? path.substring(marker + 4) : path;
+        String rest = path;
+        int api = rest.indexOf("/api/");
+        if (api >= 0) {
+            rest = rest.substring(api + 5);
+        } else {
+            int legacy = rest.indexOf("/v1/");
+            if (legacy >= 0) {
+                rest = rest.substring(legacy + 4);
+            }
+        }
         if (rest.startsWith("/")) {
             rest = rest.substring(1);
         }
@@ -517,42 +622,44 @@ public final class MockApiInterceptor implements Interceptor {
     }
 
     private static String httpMessage(int code) {
-        if (code == 200) {
-            return "OK";
+        switch (code) {
+            case 200:
+                return "OK";
+            case 201:
+                return "Created";
+            case 400:
+                return "Bad Request";
+            case 401:
+                return "Unauthorized";
+            case 404:
+                return "Not Found";
+            case 409:
+                return "Conflict";
+            case 429:
+                return "Too Many Requests";
+            case 500:
+                return "Internal Server Error";
+            default:
+                return "Error";
         }
-        if (code == 201) {
-            return "Created";
-        }
-        if (code == 202) {
-            return "Accepted";
-        }
-        if (code == 400) {
-            return "Bad Request";
-        }
-        if (code == 401) {
-            return "Unauthorized";
-        }
-        if (code == 404) {
-            return "Not Found";
-        }
-        if (code == 409) {
-            return "Conflict";
-        }
-        if (code == 422) {
-            return "Unprocessable Entity";
-        }
-        return "Error";
     }
 
-    private static final class StoredBatch {
+    private static final class StoredIdempotency {
         final String hash;
-        final int code;
+        final int httpCode;
         final String body;
 
-        StoredBatch(String hash, int code, String body) {
+        StoredIdempotency(String hash, int httpCode, String body) {
             this.hash = hash;
-            this.code = code;
+            this.httpCode = httpCode;
             this.body = body;
         }
+    }
+
+    private static final class CatalogItem {
+        String itemId;
+        String stockNo;
+        String itemDesc;
+        BigDecimal systemPrice;
     }
 }

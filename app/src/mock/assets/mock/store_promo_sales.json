@@ -1,0 +1,26 @@
+{
+  "store_code": "SNE",
+  "dates": [
+    {
+      "date": "2026-11-29",
+      "promos": [
+        {
+          "promo_code": "188660",
+          "items": [
+            {
+              "item_id": "1826920",
+              "barcode_no": "0000001826920",
+              "stock_no": "C-83-264AM",
+              "item_desc": "C-83-264AM - BR-LV/MED",
+              "manual_price": 1999.00,
+              "qty": 1,
+              "disc_pct": "0",
+              "customer_info": "",
+              "system_price": 1999.00
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

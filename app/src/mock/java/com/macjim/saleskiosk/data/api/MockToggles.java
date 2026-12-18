@@ -26,6 +26,26 @@ public final class MockToggles {
         MockApiInterceptor.setDelayMs(on ? 3000L : 0L);
     }
 
+    public static void invalidBarcodePromo(boolean on) {
+        MockApiInterceptor.simulateInvalid(on);
+    }
+
+    public static void alreadySubmitted(boolean on) {
+        MockApiInterceptor.simulateAlreadySubmitted(on);
+    }
+
+    public static void finalizedDay(boolean on) {
+        MockApiInterceptor.simulateFinalized(on);
+    }
+
+    public static void beingProcessed(boolean on) {
+        MockApiInterceptor.simulateBeingProcessed(on);
+    }
+
+    public static void rateLimited(boolean on) {
+        MockApiInterceptor.simulate429(on);
+    }
+
     public static void reset() {
         MockApiInterceptor.reset();
     }

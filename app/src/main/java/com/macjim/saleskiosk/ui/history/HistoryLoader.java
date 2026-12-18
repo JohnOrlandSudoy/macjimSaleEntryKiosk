@@ -1,17 +1,14 @@
 package com.macjim.saleskiosk.ui.history;
 
 import com.macjim.saleskiosk.core.BusinessDates;
-import com.macjim.saleskiosk.data.api.KioskApi;
-import com.macjim.saleskiosk.data.api.dto.HistoryResponse;
+import com.macjim.saleskiosk.data.api.DsrApi;
 import com.macjim.saleskiosk.data.db.AppDatabase;
 import com.macjim.saleskiosk.data.db.entity.BusinessDayEntity;
 import com.macjim.saleskiosk.data.db.entity.ClearRequestEntity;
 import com.macjim.saleskiosk.data.db.entity.PromoDayEntity;
 import com.macjim.saleskiosk.data.db.entity.PromoEntity;
 import com.macjim.saleskiosk.data.db.entity.SaleLineEntity;
-import com.macjim.saleskiosk.data.db.entity.StoreConfigEntity;
 
-import java.io.IOException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -19,15 +16,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import retrofit2.Response;
-
-/** Reads one week from the dashboard when it matches, otherwise from Room. */
+/**
+ * Phone-only history until Step A5 wires Joy day-statuses.
+ * {@code api} is unused but kept so call sites stay stable.
+ */
 public final class HistoryLoader {
 
     private HistoryLoader() {
     }
 
-    public static HistoryScreen load(AppDatabase db, KioskApi api, String weekKey, LocalDate today, boolean online) {
+    public static HistoryScreen load(AppDatabase db, DsrApi api, String weekKey, LocalDate today, boolean online) {
         LocalDate start = BusinessDates.mondayOf(weekKey);
         HistoryScreen screen = new HistoryScreen();
         if (start == null) {
@@ -41,9 +39,6 @@ public final class HistoryLoader {
         if (request != null) {
             screen.clearStatus = request.status == null ? "" : request.status;
             screen.clearReason = request.reason == null ? "" : request.reason;
-        }
-        if (online && dashboard(db, api, weekKey, today, screen)) {
-            return screen;
         }
         List<String> dates = new ArrayList<>(byDate.keySet());
         Collections.sort(dates);
@@ -60,44 +55,6 @@ public final class HistoryLoader {
             screen.cardCents += day.cardCents;
         }
         return screen;
-    }
-
-    private static boolean dashboard(AppDatabase db, KioskApi api, String weekKey, LocalDate today,
-                                     HistoryScreen screen) {
-        StoreConfigEntity store = db.configDao().getStore();
-        String code = store == null ? "" : store.storeCode;
-        if (code.isEmpty()) {
-            return false;
-        }
-        try {
-            Response<HistoryResponse> response = api.history(code, weekKey).execute();
-            if (!response.isSuccessful() || response.body() == null) {
-                return false;
-            }
-            HistoryResponse body = response.body();
-            if (body.weekKey != null && !body.weekKey.equals(weekKey)) {
-                return false;
-            }
-            screen.source = HistoryRules.DASHBOARD;
-            screen.cleared = body.cleared;
-            if (body.weekTotals != null) {
-                screen.netCents = HistoryRules.cents(body.weekTotals.netTotal);
-                screen.qty = body.weekTotals.qtyTotal;
-                screen.cashCents = HistoryRules.cents(body.weekTotals.cash);
-                screen.cardCents = HistoryRules.cents(body.weekTotals.card);
-            }
-            if (body.days != null) {
-                for (HistoryResponse.Day day : body.days) {
-                    if (day != null && day.businessDate != null) {
-                        screen.days.add(HistoryRules.dashboardDay(day, today));
-                    }
-                }
-            }
-            return true;
-        } catch (IOException | RuntimeException e) {
-            screen.days.clear();
-            return false;
-        }
     }
 
     private static Map<String, List<HistoryRules.LocalPromo>> phonePromos(AppDatabase db, LocalDate start,

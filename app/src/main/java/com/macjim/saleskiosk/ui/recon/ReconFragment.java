@@ -26,7 +26,6 @@ import com.macjim.saleskiosk.R;
 import com.macjim.saleskiosk.ServiceLocator;
 import com.macjim.saleskiosk.core.BusinessDates;
 import com.macjim.saleskiosk.core.Money;
-import com.macjim.saleskiosk.data.api.DeviceTokenStore;
 import com.macjim.saleskiosk.data.db.AppDatabase;
 import com.macjim.saleskiosk.data.db.entity.BusinessDayEntity;
 import com.macjim.saleskiosk.scanner.ScannerDot;
@@ -86,11 +85,10 @@ public class ReconFragment extends Fragment implements DatePickSheet.Host, Maste
                 new DatePickSheet().show(getChildFragmentManager(), "date");
             }
         });
-        view.findViewById(R.id.recon_close).setOnClickListener(v -> {
-            if (getActivity() instanceof KioskActivity) {
-                ((KioskActivity) getActivity()).showHome();
-            }
-        });
+        view.findViewById(R.id.recon_back).setOnClickListener(v -> goHome());
+        dateLabel.setText(BusinessDates.headerLabel(activityDate()));
+        cashier.setText(getString(R.string.cashier_chip, getString(R.string.store_empty)));
+        paintGross("");
         cashier.setOnClickListener(v -> showCashiers());
         submit.setOnClickListener(v -> {
             if (!submit.isEnabled() || getChildFragmentManager().findFragmentByTag("master-pin") != null) {
@@ -154,13 +152,12 @@ public class ReconFragment extends Fragment implements DatePickSheet.Host, Maste
     private void reload() {
         LocalDate date = activityDate();
         boolean network = online();
-        Context app = requireContext().getApplicationContext();
         ServiceLocator locator = ServiceLocator.get();
         locator.executors().diskIO().execute(() -> {
             ReconSnapshot ready;
             try {
-                String token = new DeviceTokenStore(app).get();
-                boolean registered = BuildConfig.USE_MOCK_API || (token != null && !token.isEmpty());
+                boolean registered = BuildConfig.USE_MOCK_API
+                        || !locator.accessTokens().getToken().isEmpty();
                 ready = ReconSnapshot.load(locator.database(), date, network, registered, locator.clock());
             } catch (RuntimeException e) {
                 ready = null;
@@ -170,8 +167,21 @@ public class ReconFragment extends Fragment implements DatePickSheet.Host, Maste
         });
     }
 
+    private void goHome() {
+        if (getActivity() instanceof KioskActivity) {
+            ((KioskActivity) getActivity()).showHome();
+        }
+    }
+
     private void show(ReconSnapshot ready) {
-        if (!isAdded() || ready == null) {
+        if (!isAdded()) {
+            return;
+        }
+        if (ready == null) {
+            empty.setVisibility(View.VISIBLE);
+            if (getView() != null) {
+                Snackbar.make(getView(), R.string.storage_error, Snackbar.LENGTH_LONG).show();
+            }
             return;
         }
         snapshot = ready;

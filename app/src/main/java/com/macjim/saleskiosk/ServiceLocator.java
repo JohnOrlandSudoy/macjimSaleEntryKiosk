@@ -5,9 +5,9 @@ import android.content.Context;
 import com.macjim.saleskiosk.core.AppClock;
 import com.macjim.saleskiosk.core.AppExecutors;
 import com.macjim.saleskiosk.core.SystemAppClock;
+import com.macjim.saleskiosk.data.api.AccessTokenStore;
 import com.macjim.saleskiosk.data.api.ApiClient;
-import com.macjim.saleskiosk.data.api.DeviceTokenStore;
-import com.macjim.saleskiosk.data.api.KioskApi;
+import com.macjim.saleskiosk.data.api.DsrApi;
 import com.macjim.saleskiosk.data.db.AppDatabase;
 import com.macjim.saleskiosk.data.db.SettingKeys;
 import com.macjim.saleskiosk.data.repo.ConfigRepository;
@@ -28,9 +28,10 @@ public final class ServiceLocator {
     private final AppClock clock;
     private final AppExecutors executors;
     private final KioskManager kiosk;
+    private final AccessTokenStore accessTokens;
     private AppDatabase database;
     private PinRepository pins;
-    private KioskApi api;
+    private DsrApi api;
     private ConfigRepository config;
     private ItemRepository items;
     private PullRunner pull;
@@ -40,6 +41,7 @@ public final class ServiceLocator {
         this.clock = new SystemAppClock();
         this.executors = new AppExecutors();
         this.kiosk = new KioskManager(this.appContext);
+        this.accessTokens = new AccessTokenStore(this.appContext);
     }
 
     public static void init(Context context) {
@@ -71,6 +73,10 @@ public final class ServiceLocator {
         return kiosk;
     }
 
+    public AccessTokenStore accessTokens() {
+        return accessTokens;
+    }
+
     public PinRepository pins() {
         if (pins == null) {
             try {
@@ -92,7 +98,7 @@ public final class ServiceLocator {
         pull = null;
     }
 
-    public KioskApi api() {
+    public DsrApi api() {
         if (api == null) {
             String base = "";
             try {
@@ -103,7 +109,7 @@ public final class ServiceLocator {
             } catch (RuntimeException ignored) {
                 base = "";
             }
-            api = ApiClient.create(appContext, new DeviceTokenStore(appContext), () -> {
+            api = ApiClient.create(appContext, accessTokens, () -> {
                 try {
                     String id = database().settingDao().get(SettingKeys.DEVICE_ID);
                     return id == null ? "" : id;
@@ -117,21 +123,21 @@ public final class ServiceLocator {
 
     public ConfigRepository config() {
         if (config == null) {
-            config = new ConfigRepository(api(), database());
+            config = new ConfigRepository(database());
         }
         return config;
     }
 
     public ItemRepository items() {
         if (items == null) {
-            items = new ItemRepository(api(), database());
+            items = new ItemRepository(database());
         }
         return items;
     }
 
     public PullRunner pull() {
         if (pull == null) {
-            pull = new PullRunner(api(), database(), clock);
+            pull = new PullRunner(database(), clock);
         }
         return pull;
     }

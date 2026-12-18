@@ -6,7 +6,7 @@ import okhttp3.Interceptor;
 import okhttp3.Request;
 import okhttp3.Response;
 
-/** Adds the headers every kiosk call sends. */
+/** Adds the headers every DSR call sends. */
 public final class HeadersInterceptor implements Interceptor {
 
     public interface DeviceIdSource {
@@ -32,12 +32,15 @@ public final class HeadersInterceptor implements Interceptor {
         } catch (RuntimeException ignored) {
             deviceId = "";
         }
-        Request request = chain.request().newBuilder()
+        Request.Builder builder = chain.request().newBuilder()
                 .header("Accept", "application/json")
                 .header("Content-Type", "application/json")
                 .header("X-Device-Id", deviceId)
-                .header("X-App-Version", appVersion)
-                .build();
-        return chain.proceed(request);
+                .header("X-App-Version", appVersion);
+        String path = chain.request().url().encodedPath();
+        if (path.contains("validate-sales")) {
+            builder.header("X-Client-App", "barcode");
+        }
+        return chain.proceed(builder.build());
     }
 }

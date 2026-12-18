@@ -18,19 +18,17 @@ import java.util.List;
 public class SettingsRulesTest {
 
     @Test
-    public void tokenUrlAndPairing() {
-        assertEquals("", SettingsRules.maskToken(""));
-        assertEquals("••••q9", SettingsRules.maskToken("kdt_live_7Ycq9"));
+    public void baseUrl() {
         assertEquals("https://staging.example/api/kiosk/v1/",
                 SettingsRules.baseUrl("https://staging.example/api/kiosk/v1", true));
         assertNull(SettingsRules.baseUrl("http://staging.example/api/", true));
         assertNull(SettingsRules.baseUrl("http://10.0.2.2:8080/", false));
-        assertTrue(SettingsRules.pairingCode("483920"));
-        assertFalse(SettingsRules.pairingCode("48392"));
-        assertFalse(SettingsRules.pairingCode("4839201"));
-        assertEquals("kdt_test", SettingsRules.pastedToken(" kdt_test "));
-        assertNull(SettingsRules.pastedToken("••••q9"));
-        assertNull(SettingsRules.pastedToken(""));
+    }
+
+    @Test
+    public void maskToken() {
+        assertEquals("", SettingsRules.maskToken(""));
+        assertEquals("••••q9", SettingsRules.maskToken("kdt_live_7Ycq9"));
     }
 
     @Test

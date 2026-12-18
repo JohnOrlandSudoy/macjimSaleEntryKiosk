@@ -15,11 +15,10 @@ import androidx.fragment.app.Fragment;
 import com.macjim.saleskiosk.BuildConfig;
 import com.macjim.saleskiosk.R;
 import com.macjim.saleskiosk.ServiceLocator;
-import com.macjim.saleskiosk.data.api.DeviceTokenStore;
 import com.macjim.saleskiosk.data.db.entity.StoreConfigEntity;
 import com.macjim.saleskiosk.ui.common.BaseSheet;
 
-/** Store name, code, and location. Locked on a live device that already has a token. */
+/** Store name, code, and location. Locked on a live device after Joy login. */
 public class StoreSettingsSheet extends BaseSheet {
 
     private static final String ARG_NAME = "name";
@@ -93,8 +92,8 @@ public class StoreSettingsSheet extends BaseSheet {
         locator.executors().diskIO().execute(() -> {
             String problem = null;
             try {
-                String token = new DeviceTokenStore(locator.appContext()).get();
-                boolean registered = token != null && !token.isEmpty();
+                boolean registered = BuildConfig.USE_MOCK_API
+                        || !locator.accessTokens().getToken().isEmpty();
                 if (!SettingsRules.storeEditable(BuildConfig.USE_MOCK_API, registered)) {
                     problem = "locked";
                 } else {
