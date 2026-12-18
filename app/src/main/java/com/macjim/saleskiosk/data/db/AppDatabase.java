@@ -6,6 +6,7 @@ import androidx.annotation.NonNull;
 import androidx.room.Database;
 import androidx.room.Room;
 import androidx.room.RoomDatabase;
+import androidx.room.migration.Migration;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 
 import com.macjim.saleskiosk.core.Hashing;
@@ -62,6 +63,15 @@ public abstract class AppDatabase extends RoomDatabase {
 
     public static final String NAME = "salekiosk.db";
 
+    /** Adds day-submit columns without dropping sales or settings. */
+    public static final Migration MIGRATION_1_2 = new Migration(1, 2) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL("ALTER TABLE business_day ADD COLUMN kiosk_submit_status TEXT");
+            db.execSQL("ALTER TABLE business_day ADD COLUMN submit_error TEXT");
+        }
+    };
+
     public static final Callback SEED = new Callback() {
         @Override
         public void onCreate(@NonNull SupportSQLiteDatabase db) {
@@ -91,8 +101,8 @@ public abstract class AppDatabase extends RoomDatabase {
 
     public static AppDatabase create(Context context) {
         return Room.databaseBuilder(context.getApplicationContext(), AppDatabase.class, NAME)
+                .addMigrations(MIGRATION_1_2)
                 .addCallback(SEED)
-                .fallbackToDestructiveMigration()
                 .build();
     }
 
