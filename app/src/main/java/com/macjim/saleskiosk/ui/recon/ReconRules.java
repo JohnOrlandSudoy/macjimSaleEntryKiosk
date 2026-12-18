@@ -52,6 +52,7 @@ public final class ReconRules {
     }
 
     public static boolean canSubmit(int includedReady, boolean cashierSelected, boolean deviceRegistered) {
-        return includedReady > 0 && cashierSelected && deviceRegistered;
+        // Cashier chip removed in A2; the flag is ignored so older call sites still compile.
+        return includedReady > 0 && deviceRegistered;
     }
 }

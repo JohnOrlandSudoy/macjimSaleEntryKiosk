@@ -104,7 +104,8 @@
                 android:layout_height="@dimen/min_touch"
                 android:gravity="center_vertical"
                 android:textColor="@color/primary_blue"
-                android:textSize="14sp" />
+                android:textSize="14sp"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:id="@+id/recon_gross"

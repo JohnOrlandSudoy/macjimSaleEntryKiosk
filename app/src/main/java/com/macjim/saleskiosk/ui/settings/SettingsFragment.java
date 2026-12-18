@@ -12,6 +12,7 @@ import android.view.ViewGroup;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -23,13 +24,14 @@ import com.macjim.saleskiosk.BuildConfig;
 import com.macjim.saleskiosk.KioskActivity;
 import com.macjim.saleskiosk.R;
 import com.macjim.saleskiosk.ServiceLocator;
+import com.macjim.saleskiosk.core.Result;
 import com.macjim.saleskiosk.data.api.MockToggles;
 import com.macjim.saleskiosk.data.db.AppDatabase;
 import com.macjim.saleskiosk.data.db.SettingKeys;
-import com.macjim.saleskiosk.data.db.entity.CashierEntity;
 import com.macjim.saleskiosk.data.db.entity.PromoEntity;
 import com.macjim.saleskiosk.data.db.entity.StoreConfigEntity;
 import com.macjim.saleskiosk.data.repo.DeviceSession;
+import com.macjim.saleskiosk.data.repo.PromoRepository;
 import com.macjim.saleskiosk.kiosk.IdleController;
 import com.macjim.saleskiosk.kiosk.KioskManager;
 import com.macjim.saleskiosk.kiosk.LockTaskGate;
@@ -40,6 +42,7 @@ import com.macjim.saleskiosk.sync.SyncScheduler;
 import java.io.File;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Every settings section. Home asks for the master PIN before this screen opens. */
@@ -58,16 +61,15 @@ public class SettingsFragment extends Fragment {
     private TextView scannerBody;
     private TextView scanResult;
     private TextView syncBody;
+    private TextView promoSyncBody;
     private TextView kioskBody;
     private TextView aboutBody;
     private View storeEdit;
-    private View cashierAdd;
     private View systemPin;
     private View masterPin;
     private View bluetooth;
     private View wifi;
     private View removeOwner;
-    private LinearLayout cashiers;
     private LinearLayout promos;
     private Snapshot snapshot = new Snapshot();
     private String scanLine = "";
@@ -92,19 +94,20 @@ public class SettingsFragment extends Fragment {
         scannerBody = view.findViewById(R.id.settings_scanner_body);
         scanResult = view.findViewById(R.id.settings_scan_result);
         syncBody = view.findViewById(R.id.settings_sync_body);
+        promoSyncBody = view.findViewById(R.id.settings_promo_sync_body);
         kioskBody = view.findViewById(R.id.settings_kiosk_body);
         aboutBody = view.findViewById(R.id.settings_about_body);
         storeEdit = view.findViewById(R.id.settings_store_edit);
-        cashierAdd = view.findViewById(R.id.settings_cashier_add);
         systemPin = view.findViewById(R.id.settings_system_pin);
         masterPin = view.findViewById(R.id.settings_master_pin);
         bluetooth = view.findViewById(R.id.settings_bluetooth);
         wifi = view.findViewById(R.id.settings_wifi);
         removeOwner = view.findViewById(R.id.settings_remove_owner);
-        cashiers = view.findViewById(R.id.settings_cashiers);
         promos = view.findViewById(R.id.settings_promos);
         storeEdit.setOnClickListener(v -> openStore());
-        cashierAdd.setOnClickListener(v -> open("cashier", new CashierEditSheet()));
+        view.findViewById(R.id.settings_promo_add).setOnClickListener(v ->
+                open("promo-manual", PromoManualSheet.create()));
+        view.findViewById(R.id.settings_sync_promos).setOnClickListener(v -> syncPromos());
         view.findViewById(R.id.settings_url_edit).setOnClickListener(v -> open("api-url", ApiSettingsSheet.url()));
         view.findViewById(R.id.settings_test).setOnClickListener(v -> testLogin());
         systemPin.setOnClickListener(v -> open("pin", ChangePinSheet.create(true)));
@@ -229,22 +232,14 @@ public class SettingsFragment extends Fragment {
                 iterations(db.settingDao().get(SettingKeys.PIN_ITERATIONS)));
         ready.deviceId = text(db.settingDao().get(SettingKeys.DEVICE_ID));
         ready.lastPost = text(db.settingDao().get(SettingKeys.LAST_SUCCESS_POST_AT));
+        ready.lastPromoSync = text(db.settingDao().get(SettingKeys.LAST_PROMO_SYNC_AT));
+        ready.lastPromoCount = text(db.settingDao().get(SettingKeys.LAST_PROMO_SYNC_COUNT));
         ready.waiting = db.outboxDao().countWaiting();
         ready.attention = db.outboxDao().countNeedsAttention();
         ready.lastError = text(db.outboxDao().latestError());
         ready.dimSec = IdleController.seconds(db.settingDao().get(SettingKeys.DIM_AFTER_SEC), IdleController.DEFAULT_DIM_SEC);
         ready.lockSec = IdleController.seconds(db.settingDao().get(SettingKeys.LOCK_AFTER_SEC), IdleController.DEFAULT_LOCK_SEC);
         ready.itemCount = db.itemDao().count();
-        List<CashierEntity> cashierRows = db.configDao().cashiers();
-        if (cashierRows != null) {
-            for (CashierEntity cashier : cashierRows) {
-                String line = cashier.name + (cashier.active ? " · active" : " · inactive");
-                if (cashier.localOnly) {
-                    line = line + " · local";
-                }
-                ready.cashiers.add(line);
-            }
-        }
         List<PromoEntity> promoRows = db.configDao().promos();
         int active = 0;
         if (promoRows != null) {
@@ -254,8 +249,9 @@ public class SettingsFragment extends Fragment {
                 }
             }
             for (PromoEntity promo : SettingsRules.shownPromos(promoRows)) {
-                ready.promos.add(promo.displayName + " · " + promo.promoCode + " · " + promo.role
-                        + " · " + promo.sortOrder);
+                ready.promoRows.add(new PromoLine(promo.promoCode, promo.displayName, promo.role,
+                        promo.displayName + " · " + promo.promoCode + " · " + promo.role
+                                + " · " + promo.sortOrder));
             }
         }
         ready.promoOverflow = active > SettingsRules.SHOWN_PROMOS;
@@ -277,9 +273,14 @@ public class SettingsFragment extends Fragment {
         storeBody.setText(ready.storeName + "\n" + ready.storeCode + "\n" + ready.storeLocation);
         storeEdit.setVisibility(SettingsRules.storeEditable(BuildConfig.USE_MOCK_API, ready.registered)
                 ? View.VISIBLE : View.GONE);
-        cashierAdd.setVisibility(BuildConfig.USE_MOCK_API ? View.VISIBLE : View.GONE);
-        fill(cashiers, ready.cashiers);
-        fill(promos, ready.promos);
+        if (ready.lastPromoSync.isEmpty()) {
+            promoSyncBody.setText(getString(R.string.settings_promo_sync_body,
+                    getString(R.string.settings_never), "0"));
+        } else {
+            String count = ready.lastPromoCount.isEmpty() ? "0" : ready.lastPromoCount;
+            promoSyncBody.setText(getString(R.string.settings_promo_sync_body, ready.lastPromoSync, count));
+        }
+        fillPromos(ready.promoRows);
         if (ready.promoOverflow) {
             promos.addView(line(getString(R.string.settings_promo_cap)));
         }
@@ -299,6 +300,62 @@ public class SettingsFragment extends Fragment {
         if (ready.failed && getView() != null) {
             Snackbar.make(getView(), R.string.storage_error, Snackbar.LENGTH_LONG).show();
         }
+    }
+
+    private void fillPromos(List<PromoLine> rows) {
+        promos.removeAllViews();
+        if (rows.isEmpty()) {
+            promos.addView(line(getString(R.string.store_empty)));
+            return;
+        }
+        for (PromoLine row : rows) {
+            TextView view = line(row.label);
+            view.setOnClickListener(v -> showPromoMenu(view, row));
+            promos.addView(view);
+        }
+    }
+
+    private void showPromoMenu(View anchor, PromoLine row) {
+        PopupMenu menu = new PopupMenu(requireContext(), anchor);
+        menu.getMenu().add(0, 1, 0, R.string.settings_promo_edit);
+        menu.getMenu().add(0, 2, 1, R.string.settings_promo_remove);
+        menu.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 1) {
+                open("promo-manual", PromoManualSheet.create(row.code, row.name, row.role, true));
+                return true;
+            }
+            if (item.getItemId() == 2) {
+                PromoManualSheet.confirmDelete(this, row.code, this::load);
+                return true;
+            }
+            return false;
+        });
+        menu.show();
+    }
+
+    private void syncPromos() {
+        ServiceLocator locator = ServiceLocator.get();
+        locator.executors().diskIO().execute(() -> {
+            Result<PromoRepository.SyncResult> result;
+            try {
+                result = locator.promos().syncPromos(null);
+            } catch (RuntimeException e) {
+                result = Result.fail("storage");
+            }
+            Result<PromoRepository.SyncResult> ready = result;
+            locator.executors().main().execute(() -> {
+                if (!isAdded()) {
+                    return;
+                }
+                if (ready != null && ready.isOk() && ready.value != null) {
+                    snackText(getString(R.string.settings_promo_sync_ok, ready.value.count));
+                    load();
+                } else {
+                    String message = ready == null || ready.error == null ? "storage" : ready.error;
+                    snackText(getString(R.string.settings_promo_sync_fail, message));
+                }
+            });
+        });
     }
 
     private void paintKiosk() {
@@ -403,22 +460,13 @@ public class SettingsFragment extends Fragment {
         }
     }
 
-    private void fill(LinearLayout list, List<String> rows) {
-        list.removeAllViews();
-        if (rows.isEmpty()) {
-            list.addView(line(getString(R.string.store_empty)));
-            return;
-        }
-        for (String row : rows) {
-            list.addView(line(row));
-        }
-    }
-
     private TextView line(String text) {
         TextView view = new TextView(requireContext());
         view.setText(text);
         view.setTextColor(requireContext().getColor(R.color.text_primary));
         view.setPadding(0, 8, 0, 0);
+        view.setMinHeight(getResources().getDimensionPixelSize(R.dimen.min_touch));
+        view.setGravity(android.view.Gravity.CENTER_VERTICAL);
         return view;
     }
 
@@ -434,6 +482,12 @@ public class SettingsFragment extends Fragment {
     }
 
     private void snack(int message) {
+        if (getView() != null) {
+            Snackbar.make(getView(), message, Snackbar.LENGTH_LONG).show();
+        }
+    }
+
+    private void snackText(String message) {
         if (getView() != null) {
             Snackbar.make(getView(), message, Snackbar.LENGTH_LONG).show();
         }
@@ -458,6 +512,20 @@ public class SettingsFragment extends Fragment {
         return (bytes / 1024L) + " KB";
     }
 
+    private static final class PromoLine {
+        private final String code;
+        private final String name;
+        private final String role;
+        private final String label;
+
+        private PromoLine(String code, String name, String role, String label) {
+            this.code = code == null ? "" : code;
+            this.name = name == null ? "" : name;
+            this.role = role == null ? "" : role;
+            this.label = label == null ? "" : label;
+        }
+    }
+
     private static final class Snapshot {
         private String storeName = "";
         private String storeCode = "";
@@ -466,6 +534,8 @@ public class SettingsFragment extends Fragment {
         private String deviceId = "";
         private String lastPost = "";
         private String lastError = "";
+        private String lastPromoSync = "";
+        private String lastPromoCount = "";
         private boolean registered;
         private boolean defaults;
         private boolean serverPins;
@@ -478,7 +548,6 @@ public class SettingsFragment extends Fragment {
         private int dimSec = IdleController.DEFAULT_DIM_SEC;
         private int lockSec = IdleController.DEFAULT_LOCK_SEC;
         private long dbBytes;
-        private final java.util.ArrayList<String> cashiers = new java.util.ArrayList<>();
-        private final java.util.ArrayList<String> promos = new java.util.ArrayList<>();
+        private final ArrayList<PromoLine> promoRows = new ArrayList<>();
     }
 }

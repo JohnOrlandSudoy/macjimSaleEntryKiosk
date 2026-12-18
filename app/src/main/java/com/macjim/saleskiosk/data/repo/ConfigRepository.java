@@ -3,13 +3,10 @@ package com.macjim.saleskiosk.data.repo;
 import com.macjim.saleskiosk.core.Result;
 import com.macjim.saleskiosk.data.db.AppDatabase;
 import com.macjim.saleskiosk.data.db.entity.BrandEntity;
-import com.macjim.saleskiosk.data.db.entity.CashierEntity;
 import com.macjim.saleskiosk.data.db.entity.CategoryEntity;
-import com.macjim.saleskiosk.data.db.entity.PromoEntity;
 import com.macjim.saleskiosk.data.db.entity.StoreConfigEntity;
 
 import java.util.Arrays;
-import java.util.Collections;
 
 /**
  * Local store config only. Remote config pull was removed with the old kiosk API;
@@ -72,30 +69,8 @@ public final class ConfigRepository {
                     category("PURSE_OTHERS", "Purse/Others", 4)));
             created = true;
         }
-        if (database.configDao().cashiers().isEmpty()) {
-            CashierEntity april = new CashierEntity();
-            april.cashierId = "C-01";
-            april.name = "April Palanca";
-            april.active = true;
-            april.localOnly = true;
-            CashierEntity dela = new CashierEntity();
-            dela.cashierId = "C-02";
-            dela.name = "M. Dela Cruz";
-            dela.active = true;
-            dela.localOnly = true;
-            database.configDao().upsertCashiers(Arrays.asList(april, dela));
-            created = true;
-        }
-        if (database.configDao().promos().isEmpty()) {
-            database.configDao().upsertPromos(Arrays.asList(
-                    promo("P-014", "L.SABUS", "Lorna Sabus", "HEAD", "MCJIM", 1),
-                    promo("P-018", "E.PEREZ", "E. Perez", "MEMBER", "MCJIM", 2),
-                    promo("P-021", "AILEEN", "Aileen", "MEMBER", "MONTEGANI", 3),
-                    promo("P-022", "J.TRINIDAD", "J. Trinidad", "RELIEVER", "MCJIM", 4),
-                    promo("P-030", "A.SOTERNA", "A. Soterna", "MEMBER", "MONTEGANI", 5),
-                    promo("P-031", "L.CRUZ", "L. Cruz", "RELIEVER", "MCJIM", 6)));
-            created = true;
-        }
+        // Promos come from Joy promo-list sync (A2) or manual Settings entry.
+        // Cashiers are no longer seeded from the removed kiosk config pull.
         return created;
     }
 
@@ -104,19 +79,6 @@ public final class ConfigRepository {
         row.categoryCode = code;
         row.name = name;
         row.sortOrder = sort;
-        return row;
-    }
-
-    private static PromoEntity promo(String code, String display, String full, String role, String brand, int sort) {
-        PromoEntity row = new PromoEntity();
-        row.promoCode = code;
-        row.displayName = display;
-        row.fullName = full;
-        row.role = role;
-        row.brandCode = brand;
-        row.active = true;
-        row.sortOrder = sort;
-        row.localOnly = true;
         return row;
     }
 }

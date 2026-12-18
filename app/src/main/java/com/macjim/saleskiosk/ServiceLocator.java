@@ -13,6 +13,7 @@ import com.macjim.saleskiosk.data.db.SettingKeys;
 import com.macjim.saleskiosk.data.repo.ConfigRepository;
 import com.macjim.saleskiosk.data.repo.ItemRepository;
 import com.macjim.saleskiosk.data.repo.PinRepository;
+import com.macjim.saleskiosk.data.repo.PromoRepository;
 import com.macjim.saleskiosk.data.repo.PullRunner;
 import com.macjim.saleskiosk.kiosk.KioskManager;
 
@@ -34,6 +35,7 @@ public final class ServiceLocator {
     private DsrApi api;
     private ConfigRepository config;
     private ItemRepository items;
+    private PromoRepository promos;
     private PullRunner pull;
 
     private ServiceLocator(Context context) {
@@ -95,6 +97,7 @@ public final class ServiceLocator {
         api = null;
         config = null;
         items = null;
+        promos = null;
         pull = null;
     }
 
@@ -133,6 +136,13 @@ public final class ServiceLocator {
             items = new ItemRepository(database());
         }
         return items;
+    }
+
+    public PromoRepository promos() {
+        if (promos == null) {
+            promos = new PromoRepository(api(), database());
+        }
+        return promos;
     }
 
     public PullRunner pull() {

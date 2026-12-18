@@ -49,6 +49,15 @@ public interface ConfigDao {
     @Query("DELETE FROM promo WHERE local_only = 0")
     void deleteServerPromos();
 
+    @Query("DELETE FROM promo WHERE promo_code = :code")
+    void deletePromo(String code);
+
+    @Query("SELECT * FROM promo WHERE promo_code = :code LIMIT 1")
+    PromoEntity promo(String code);
+
+    @Query("SELECT COUNT(*) FROM promo WHERE active = 1")
+    int activePromoCount();
+
     @Query("DELETE FROM cashier WHERE local_only = 0")
     void deleteServerCashiers();
 

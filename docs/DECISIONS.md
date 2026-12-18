@@ -123,4 +123,9 @@ Choices made where the build spec did not name a type or a file.
 - `KioskApi` and the old `/api/kiosk/v1` device-token / config / items / sales-batches surface are gone. `DsrApi` has the five Joy endpoints only. Option A: the 4-digit PIN lock stays; API login is silent in the background.
 - Live credentials (`DSR_BASE_URL`, `DSR_USERNAME`, `DSR_PASSWORD`) come from `local.properties` into `BuildConfig`. Mock flavor needs none. The access token and login time sit in EncryptedSharedPreferences. On HTTP 401 the client logs in once and retries the failed call once. Credentials and tokens are never logged.
 - `manual_price` serializes from `BigDecimal` as a JSON number with scale 2. Joy errors parse `{ statusCode, timestamp, path, message }` and also tolerate `error` or a string-array `message`.
-- Settings › API keeps an https base URL and **Test login**. Register / rotate / paste token are removed. Pull is local bootstrap only until A2; outbox POST waits for A4 validate-sales.
+- Settings › API keeps an https base URL and **Test login**. Register / rotate / paste token are removed. Pull is local bootstrap only; promo sync is A2; outbox POST waits for A4 validate-sales.
+
+## API Step A2 (promo-list sync, Dec 18)
+
+- `PromoRepository.syncPromos` calls `GET promo-list`, upserts Room promos sorted HEAD then MEMBER then name, and never drops a promo that already has sales lines. Offline uses the Room cache. Manual add/edit/delete remains in Settings (max 8 active, unique code ≤ 20).
+- Quiet sync runs when the store code is saved and when the network comes back if promos were not synced today. Settings shows **Sync promos from server** with last sync time and count. Cashier chips/list and server config-pull seeding are removed from the UI path.

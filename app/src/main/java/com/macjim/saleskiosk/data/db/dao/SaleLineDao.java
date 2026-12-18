@@ -85,6 +85,9 @@ public abstract class SaleLineDao {
     @Query("SELECT COUNT(*) FROM sale_line WHERE business_date = :date AND promo_code = :code")
     public abstract int countLines(String date, String code);
 
+    @Query("SELECT COUNT(*) FROM sale_line WHERE promo_code = :code")
+    public abstract int countForPromo(String code);
+
     @Query("SELECT COALESCE(MAX(seq), 0) + 1 FROM sale_line WHERE business_date = :date AND promo_code = :code")
     public abstract int nextSeq(String date, String code);
 

@@ -105,6 +105,11 @@ public class StoreSettingsSheet extends BaseSheet {
                     row.storeCode = storeCode;
                     row.storeLocation = storeLocation;
                     locator.database().configDao().upsertStore(row);
+                    try {
+                        locator.promos().syncPromos(storeCode);
+                    } catch (RuntimeException ignored) {
+                        // Quiet sync; Settings can retry manually.
+                    }
                 }
             } catch (RuntimeException e) {
                 problem = "storage";

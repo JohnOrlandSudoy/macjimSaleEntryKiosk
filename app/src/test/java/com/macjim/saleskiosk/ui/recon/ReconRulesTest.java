@@ -36,9 +36,9 @@ public class ReconRulesTest {
     }
 
     @Test
-    public void submitNeedsOneReadyPromoACashierAndARegisteredDevice() {
+    public void submitNeedsOneReadyPromoAndARegisteredDevice() {
         assertFalse(ReconRules.canSubmit(0, true, true));
-        assertFalse(ReconRules.canSubmit(1, false, true));
+        assertTrue(ReconRules.canSubmit(1, false, true));
         assertFalse(ReconRules.canSubmit(1, true, false));
         assertTrue(ReconRules.canSubmit(1, true, true));
     }

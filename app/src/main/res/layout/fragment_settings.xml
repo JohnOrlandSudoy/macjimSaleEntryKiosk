@@ -132,36 +132,36 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:fontFamily="@font/roboto_bold"
-                android:text="@string/settings_cashiers"
+                android:text="@string/settings_promos"
                 android:textColor="@color/text_primary" />
 
-            <LinearLayout
-                android:id="@+id/settings_cashiers"
+            <TextView
+                android:id="@+id/settings_promo_sync_body"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical" />
+                android:layout_marginTop="4dp"
+                android:fontFamily="@font/roboto_regular"
+                android:textColor="@color/text_secondary" />
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/settings_cashier_add"
+                android:id="@+id/settings_sync_promos"
                 style="@style/Widget.SalesKiosk.CardAction"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/settings_add_cashier"
-                android:visibility="gone" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:fontFamily="@font/roboto_bold"
-                android:text="@string/settings_promos"
-                android:textColor="@color/text_primary" />
+                android:text="@string/settings_sync_promos" />
 
             <LinearLayout
                 android:id="@+id/settings_promos"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/settings_promo_add"
+                style="@style/Widget.SalesKiosk.CardAction"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/settings_add_promo" />
 
             <TextView
                 android:layout_width="match_parent"
